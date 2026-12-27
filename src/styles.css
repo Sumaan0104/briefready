@@ -59,6 +59,24 @@ body {
   border: 0;
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: var(--action);
+  color: #FFFFFF;
+  padding: 8px 14px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
 .app-shell {
   min-height: 100vh;
   display: flex;
@@ -143,8 +161,9 @@ body {
 }
 
 .btn-primary:disabled {
-  background: #8B98A5;
-  border-color: #8B98A5;
+  background: #E9ECEF;
+  border-color: #CBD2D9;
+  color: #495664;
   cursor: not-allowed;
 }
 
@@ -264,6 +283,30 @@ body {
 
 .request-textarea:focus {
   border-color: var(--action);
+}
+
+.request-textarea--error {
+  border-color: var(--missing);
+}
+
+.input-alert {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--missing);
+  background: #FDF2F2;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.input-hint {
+  margin: 10px 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.char-count--error {
+  color: var(--missing);
+  font-weight: 600;
 }
 
 .input-footer {

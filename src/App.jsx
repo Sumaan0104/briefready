@@ -1,5 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { analyzeRequest } from './engine/analyze.js';
+import {
+  MAX_REQUEST_LENGTH,
+  analyzeRequest,
+  isMostlyNonEnglish,
+} from './engine/analyze.js';
 import {
   applyClientReply,
   applyOutOfScopeEdit,
@@ -11,14 +15,43 @@ import { ReviewPanel } from './components/ReviewPanel.jsx';
 import { BriefPanel } from './components/BriefPanel.jsx';
 import { QuestionsPanel } from './components/QuestionsPanel.jsx';
 
+const DESKTOP_TABS = ['review', 'brief', 'questions'];
+const MOBILE_TABS = ['request', 'review', 'brief', 'questions'];
+const TAB_LABELS = {
+  request: 'Request',
+  review: 'Review',
+  brief: 'Brief',
+  questions: 'Questions',
+};
+
+function handleTabKeyDown(e, tabs, activeTab, onSelect) {
+  const idx = tabs.indexOf(activeTab);
+  if (idx === -1) return;
+  let nextIdx = null;
+  if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+  else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+  else if (e.key === 'Home') nextIdx = 0;
+  else if (e.key === 'End') nextIdx = tabs.length - 1;
+  if (nextIdx !== null) {
+    e.preventDefault();
+    const nextTab = tabs[nextIdx];
+    onSelect(nextTab);
+    const tablist = e.currentTarget.parentElement;
+    if (tablist) {
+      const buttons = tablist.querySelectorAll('[role="tab"]');
+      buttons[nextIdx]?.focus();
+    }
+  }
+}
+
 export default function App() {
   const [draft, setDraft] = useState('');
   const [analysis, setAnalysis] = useState(null);
   const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
-  const [rightTab, setRightTab] = useState('review'); // 'review' | 'brief' | 'questions'
-  const [mobileTab, setMobileTab] = useState('review'); // 'request' | 'review' | 'brief' | 'questions'
-  const [undoMap, setUndoMap] = useState({}); // replyId -> previousItems
+  const [rightTab, setRightTab] = useState('review');
+  const [mobileTab, setMobileTab] = useState('review');
+  const [undoMap, setUndoMap] = useState({});
   const [questionOverrides, setQuestionOverrides] = useState({});
   const [removedQuestionIds, setRemovedQuestionIds] = useState(() => new Set());
   const [checkedChecklistIds, setCheckedChecklistIds] = useState(() => new Set());
@@ -47,6 +80,9 @@ export default function App() {
   const runAnalysis = (text) => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    if (text.length > MAX_REQUEST_LENGTH) return;
+    if (isMostlyNonEnglish(text)) return;
+
     const result = analyzeRequest(text);
     setAnalysis(result);
     setItems(result.items);
@@ -146,8 +182,17 @@ export default function App() {
     setMobileTab(tab);
   };
 
+  const switchMobileTab = (tab) => {
+    setMobileTab(tab);
+    if (tab !== 'request') setRightTab(tab);
+  };
+
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand-group">
@@ -168,7 +213,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="workspace">
+      <main id="main-content" className="workspace">
         {confirmDiscard && (
           <div className="confirm-bar" role="alertdialog" aria-labelledby="discard-title">
             <p id="discard-title" className="confirm-text">
@@ -203,25 +248,20 @@ export default function App() {
               role="tablist"
               aria-label="Switch view"
             >
-              {['request', 'review', 'brief', 'questions'].map((tab) => (
+              {MOBILE_TABS.map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   role="tab"
                   className="mobile-tab"
                   aria-selected={mobileTab === tab}
-                  onClick={() => {
-                    setMobileTab(tab);
-                    if (tab !== 'request') setRightTab(tab);
-                  }}
+                  tabIndex={mobileTab === tab ? 0 : -1}
+                  onClick={() => switchMobileTab(tab)}
+                  onKeyDown={(e) =>
+                    handleTabKeyDown(e, MOBILE_TABS, mobileTab, switchMobileTab)
+                  }
                 >
-                  {tab === 'request'
-                    ? 'Request'
-                    : tab === 'review'
-                      ? 'Review'
-                      : tab === 'brief'
-                        ? 'Brief'
-                        : 'Questions'}
+                  {TAB_LABELS[tab]}
                 </button>
               ))}
             </div>
@@ -238,70 +278,71 @@ export default function App() {
 
               <div className={mobileTab === 'request' ? 'pane-hidden-mobile' : undefined}>
                 <section className="paper-sheet" aria-label="Workspace panel">
-                  <div className="right-tabs" role="tablist" aria-label="Review, Brief, and Questions">
-                    <button
-                      type="button"
-                      role="tab"
-                      className="right-tab"
-                      aria-selected={rightTab === 'review'}
-                      onClick={() => switchRightTab('review')}
-                    >
-                      Review
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      className="right-tab"
-                      aria-selected={rightTab === 'brief'}
-                      onClick={() => switchRightTab('brief')}
-                    >
-                      Brief
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      className="right-tab"
-                      aria-selected={rightTab === 'questions'}
-                      onClick={() => switchRightTab('questions')}
-                    >
-                      Questions
-                    </button>
+                  <div
+                    className="right-tabs"
+                    role="tablist"
+                    aria-label="Review, Brief, and Questions"
+                  >
+                    {DESKTOP_TABS.map((tab) => (
+                      <button
+                        key={tab}
+                        id={`tab-${tab}`}
+                        type="button"
+                        role="tab"
+                        className="right-tab"
+                        aria-selected={rightTab === tab}
+                        aria-controls={`tabpanel-${tab}`}
+                        tabIndex={rightTab === tab ? 0 : -1}
+                        onClick={() => switchRightTab(tab)}
+                        onKeyDown={(e) =>
+                          handleTabKeyDown(e, DESKTOP_TABS, rightTab, switchRightTab)
+                        }
+                      >
+                        {TAB_LABELS[tab]}
+                      </button>
+                    ))}
                   </div>
 
-                  {rightTab === 'review' && (
-                    <ReviewPanel
-                      items={items}
-                      unsorted={analysis.unsorted}
-                      selectedId={selectedId}
-                      onSelect={handleSelectFromItem}
-                      onAddClientAnswer={handleAddClientAnswer}
-                      undoableReplyIds={undoableReplyIds}
-                      onUndoReply={handleUndoReply}
-                    />
-                  )}
+                  <div
+                    id={`tabpanel-${rightTab}`}
+                    role="tabpanel"
+                    aria-labelledby={`tab-${rightTab}`}
+                  >
+                    {rightTab === 'review' && (
+                      <ReviewPanel
+                        items={items}
+                        unsorted={analysis.unsorted}
+                        selectedId={selectedId}
+                        onSelect={handleSelectFromItem}
+                        onAddClientAnswer={handleAddClientAnswer}
+                        undoableReplyIds={undoableReplyIds}
+                        onUndoReply={handleUndoReply}
+                      />
+                    )}
 
-                  {rightTab === 'brief' && (
-                    <BriefPanel
-                      items={items}
-                      undoableReplyIds={undoableReplyIds}
-                      onEditField={handleEditField}
-                      onEditOutOfScope={handleEditOutOfScope}
-                      onUndoReply={handleUndoReply}
-                      checkedIds={checkedChecklistIds}
-                      onToggleCheck={handleToggleChecklist}
-                    />
-                  )}
+                    {rightTab === 'brief' && (
+                      <BriefPanel
+                        items={items}
+                        undoableReplyIds={undoableReplyIds}
+                        onEditField={handleEditField}
+                        onEditOutOfScope={handleEditOutOfScope}
+                        onUndoReply={handleUndoReply}
+                        checkedIds={checkedChecklistIds}
+                        onToggleCheck={handleToggleChecklist}
+                      />
+                    )}
 
-                  {rightTab === 'questions' && (
-                    <QuestionsPanel
-                      items={items}
-                      questionOverrides={questionOverrides}
-                      removedQuestionIds={removedQuestionIds}
-                      onEditQuestion={handleEditQuestion}
-                      onRemoveQuestion={handleRemoveQuestion}
-                      onAddClientAnswer={handleAddClientAnswer}
-                    />
-                  )}
+                    {rightTab === 'questions' && (
+                      <QuestionsPanel
+                        items={items}
+                        questionOverrides={questionOverrides}
+                        removedQuestionIds={removedQuestionIds}
+                        onEditQuestion={handleEditQuestion}
+                        onRemoveQuestion={handleRemoveQuestion}
+                        onAddClientAnswer={handleAddClientAnswer}
+                      />
+                    )}
+                  </div>
                 </section>
               </div>
             </div>

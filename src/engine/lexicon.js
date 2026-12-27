@@ -394,7 +394,7 @@ export const QUESTION_TEMPLATES = {
     missing: () => 'Which pages do you need on the site?',
     unclear: (quote) => `You mentioned "${quote}". Can you confirm the exact pages you need?`,
     countWithoutNames: (countText) =>
-      `You asked for ${countText}. Which specific pages should be included?`,
+      `You mentioned "${countText}". Which pages should be included?`,
   },
   features: {
     missing: () => 'Which features or functionality must be included (for example, forms, login, or payments)?',

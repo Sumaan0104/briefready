@@ -21,6 +21,66 @@ import {
 
 const CONFLICT_FIELDS = ['pages', 'deadline', 'budget'];
 
+export const MAX_REQUEST_LENGTH = 10000;
+
+const COMMON_ENGLISH_WORDS = new Set([
+  'the', 'and', 'for', 'need', 'want', 'with', 'we', 'i', 'my', 'our',
+  'is', 'are', 'a', 'an', 'to', 'of', 'in', 'on', 'by', 'not', 'no',
+  'this', 'that', 'it', 'have', 'has', 'will', 'can', 'from', 'include',
+  'make', 'build', 'site', 'website', 'page', 'pages', 'budget', 'launch',
+  'send', 'about', 'like', 'maybe', 'later', 'fast', 'modern', 'please',
+]);
+
+const NON_ENGLISH_LATIN_STOPWORDS = new Set([
+  // Spanish
+  'el', 'la', 'los', 'las', 'una', 'para', 'con', 'por', 'necesito', 'necesitamos', 'sitio', 'página', 'pagina', 'hola', 'quiero', 'pero',
+  // French
+  'le', 'les', 'une', 'des', 'pour', 'avec', 'nous', 'je', 'besoin', 'veux', 'maison', 'bonjour', 'sur', 'pas', 'mais',
+  // German
+  'der', 'die', 'das', 'und', 'für', 'mit', 'ich', 'wir', 'eine', 'einen', 'brauche', 'brauchen', 'nicht', 'seite', 'hallo',
+  // Portuguese
+  'uma', 'com', 'preciso', 'precisamos', 'não', 'nao', 'olá', 'ola', 'obrigado',
+  // Italian
+  'della', 'gli', 'per', 'con', 'vorrei', 'abbiamo', 'bisogno', 'ciao', 'sono',
+]);
+
+/**
+ * Check whether input text appears to be mostly non-English.
+ * Pure JS heuristic (no network calls). Never flags symbols like ₹ or short English phrases.
+ */
+export function isMostlyNonEnglish(input) {
+  if (typeof input !== 'string') return false;
+  const trimmed = input.trim();
+  if (!trimmed) return false;
+
+  const allLetters = trimmed.match(/\p{L}/gu) || [];
+  if (allLetters.length === 0) return false;
+
+  const nonLatinLetters = trimmed.match(/(?!\p{Script=Latin})\p{L}/gu) || [];
+  if (nonLatinLetters.length / allLetters.length >= 0.4) {
+    return true;
+  }
+
+  const words = trimmed.toLowerCase().match(/\p{L}+/gu) || [];
+  if (words.length >= 4) {
+    let englishHits = 0;
+    let foreignHits = 0;
+    for (const w of words) {
+      if (COMMON_ENGLISH_WORDS.has(w)) englishHits++;
+      if (NON_ENGLISH_LATIN_STOPWORDS.has(w)) foreignHits++;
+    }
+    if (foreignHits >= 2 && englishHits === 0) {
+      return true;
+    }
+    const hasDiacritics = /[àáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿœšžłńśźżćąęįųāēīōū]/i.test(trimmed);
+    if (hasDiacritics && words.length >= 6 && englishHits === 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function groupCommaClauses(text, clauses) {
   if (clauses.length === 0) return [];
   const groups = [[clauses[0]]];

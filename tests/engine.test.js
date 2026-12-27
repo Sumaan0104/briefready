@@ -565,8 +565,7 @@ describe('Questions, brief, checklist, and edits', () => {
     const countOnly = analyzeRequest('Need a 5-page website.');
     const countQ = generateQuestions(countOnly.items);
     const pageQ = countQ.all.find((item) => item.field === 'pages');
-    expect(pageQ.text).toContain('5-page');
-    expect(pageQ.text.toLowerCase()).toContain('which specific pages');
+    expect(pageQ.text).toBe('You mentioned "5-page". Which pages should be included?');
 
     // Plain text formatter
     const text = formatQuestionsText(q);
@@ -630,7 +629,7 @@ describe('Questions, brief, checklist, and edits', () => {
 
     expect(q.all).toHaveLength(7);
     expect(q.all[0].field).toBe('pages');
-    expect(q.all[0].text.toLowerCase()).toContain('which specific pages');
+    expect(q.all[0].text).toBe('You mentioned "5-page". Which pages should be included?');
   });
 
   it('"No blog" marked out of scope never enters the checklist', () => {
@@ -719,5 +718,27 @@ describe('Questions, brief, checklist, and edits', () => {
     const lower = analyzeRequest('Include maybe a blog.');
     const lowerBlog = lower.items.find((i) => i.value === 'blog');
     expect(lowerBlog.reason).toBe('The client said "maybe"');
+  });
+});
+
+describe('Input state checks', () => {
+  it('flags mostly non-English scripts while allowing English with currency symbols', async () => {
+    const { MAX_REQUEST_LENGTH, isMostlyNonEnglish } = await import(
+      '../src/engine/analyze.js'
+    );
+    expect(MAX_REQUEST_LENGTH).toBe(10000);
+
+    // English inputs (including ₹ and accents) must NOT be flagged
+    expect(isMostlyNonEnglish('Budget is ₹15,000. Need a website.')).toBe(false);
+    expect(isMostlyNonEnglish('Build a modern website quickly')).toBe(false);
+    expect(isMostlyNonEnglish('Need a café site with a menu.')).toBe(false);
+    expect(isMostlyNonEnglish('Make it like the last one.')).toBe(false);
+    expect(isMostlyNonEnglish('')).toBe(false);
+
+    // Mostly non-English inputs must be flagged
+    expect(isMostlyNonEnglish('मुझे अपनी बेकरी के लिए एक वेबसाइट चाहिए')).toBe(true);
+    expect(isMostlyNonEnglish('パン屋のためのモダンなウェブサイトが必要です')).toBe(true);
+    expect(isMostlyNonEnglish('Necesitamos una página web moderna para mi panadería')).toBe(true);
+    expect(isMostlyNonEnglish('Мне нужен сайт для пекарни')).toBe(true);
   });
 });

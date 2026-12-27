@@ -70,7 +70,7 @@ export function QuestionsPanel({
       {activeQuestions.length === 0 ? (
         <p className="empty-section">All questions have been answered or removed.</p>
       ) : (
-        <ol className="question-list">
+        <ul className="question-list">
           {visibleQuestions.map((q, idx) => {
             const isEditing = editingId === q.id;
             const isAnswering = answeringId === q.id;
@@ -160,7 +160,7 @@ export function QuestionsPanel({
               </li>
             );
           })}
-        </ol>
+        </ul>
       )}
 
       {hasMore && (

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 export function CopyControl({ label, getText, successText = 'Copied to clipboard.' }) {
+  const fallbackId = useId();
   const [status, setStatus] = useState(null); // { type: 'success' | 'error', text?: string }
 
   const handleCopy = async () => {
@@ -41,7 +42,11 @@ export function CopyControl({ label, getText, successText = 'Copied to clipboard
               Close
             </button>
           </div>
+          <label htmlFor={fallbackId} className="visually-hidden">
+            Plain text to copy manually
+          </label>
           <textarea
+            id={fallbackId}
             className="copy-fallback-textarea"
             readOnly
             value={status.text}
