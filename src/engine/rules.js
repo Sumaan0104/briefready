@@ -175,11 +175,18 @@ export function isPositiveClauseOpener(clauseText) {
   return POSITIVE_CLAUSE_OPENERS.some((regex) => regex.test(trimmed));
 }
 
+const FINITE_VERB_REGEX =
+  /\b(?:is|are|was|were|has|have|had|will|shall|should|would|can|could|may|might|must|needs?|wants?|matters?|helps?|works?|looks?|feels?|includes?|requires?|supports?)\b/i;
+
+const NEGATIVE_AUX_BEFORE_WITHOUT =
+  /\b(?:can't|cannot|couldn't|won't|wouldn't|shouldn't|mustn't|don't|doesn't|didn't|isn't|aren't|wasn't|weren't|not|never|hardly|impossible)\b/i;
+
 export function isListContinuationClause(clauseText) {
   const trimmed = clauseText.replace(/[.!?;,]+$/, '').trim();
   if (!trimmed) return false;
   if (isPositiveClauseOpener(trimmed)) return false;
-  // Disallow obvious verbs/clauses that aren't simple noun phrases
+  // A clause containing a finite verb (e.g. "the gallery is important") is an independent clause, not a list item
+  if (FINITE_VERB_REGEX.test(trimmed)) return false;
   const cleaned = trimmed.replace(/^(?:or|and|nor)\s+/i, '');
   const parts = cleaned.split(/\s+(?:or|and|nor)\s+/i);
   return parts.every((part) => {
@@ -188,7 +195,13 @@ export function isListContinuationClause(clauseText) {
   });
 }
 
-export function findNegationContinuations(clause, negationPhrase, hedges) {
+export function findNegationContinuations(clause, negationInfo, hedges) {
+  const negationPhrase = negationInfo.text;
+  const negationSpan = {
+    start: negationInfo.start,
+    end: negationInfo.end,
+    text: negationInfo.text,
+  };
   const items = [];
   const excludedSpans = [];
   const hasHedge = hedges.length > 0;
@@ -263,6 +276,7 @@ export function findNegationContinuations(clause, negationPhrase, hedges) {
         source: 'request',
         reason: `Excluded by client (continued from "${negationPhrase}")`,
         excluded: true,
+        negationSpan,
       });
     }
   }
@@ -303,6 +317,11 @@ export function findNegations(clause, hedges) {
   for (const phrase of NEGATION_PHRASES) {
     for (const m of findWholeWordMatches(clause, phrase)) {
       if (overlapsAny(m.start, m.end, ignoreSpans)) continue;
+      // Double negation guard: "can't launch without X" requires X, never excludes it
+      if (phrase === 'without') {
+        const before = clause.text.slice(0, m.start - clause.start);
+        if (NEGATIVE_AUX_BEFORE_WITHOUT.test(before)) continue;
+      }
       allNegations.push({ ...m, phrase });
     }
   }
@@ -342,7 +361,7 @@ export function findNegations(clause, hedges) {
     const fullQuote = clause.text.slice(fullStart - clause.start, fullEnd - clause.start);
 
     excludedSpans.push({ start: objStart, end: objEnd });
-    activeNegation = neg.text;
+    activeNegation = { text: neg.text, start: neg.start, end: neg.end };
 
     if (hasHedge) {
       // Hedges win over negation: mark unclear instead of confirmed exclusion
@@ -368,6 +387,7 @@ export function findNegations(clause, hedges) {
         source: 'request',
         reason: 'Excluded by client',
         excluded: true,
+        negationSpan: { start: neg.start, end: neg.end, text: neg.text },
       });
     }
   }

@@ -481,6 +481,59 @@ describe('Phase 1 fix cases: comma scope, fast, and numeric dates', () => {
       expect(d.reason).not.toBe('Conflicting values');
     }
   });
+
+  it('"We can\'t launch without a contact form." -> contact form is never excluded', () => {
+    const result = analyzeRequest("We can't launch without a contact form.");
+    assertInvariants(result);
+    const excluded = result.items.filter(
+      (i) => i.field === 'constraints' && i.excluded
+    );
+    expect(excluded).toHaveLength(0);
+    const contactForm = result.items.find(
+      (i) => i.field === 'features' && i.value === 'contact form'
+    );
+    expect(contactForm).toBeDefined();
+    expect(contactForm.status).toBe('confirmed');
+  });
+
+  it('"We don\'t need login, the gallery is important." -> login excluded, gallery never excluded', () => {
+    const result = analyzeRequest("We don't need login, the gallery is important.");
+    assertInvariants(result);
+    const login = result.items.find(
+      (i) => i.field === 'constraints' && i.value === 'login' && i.excluded
+    );
+    expect(login).toBeDefined();
+    expect(login.status).toBe('confirmed');
+    const excludedGallery = result.items.find(
+      (i) => i.field === 'constraints' && i.value.includes('gallery')
+    );
+    expect(excludedGallery).toBeUndefined();
+    const gallery = result.items.find(
+      (i) => i.field === 'features' && i.value === 'gallery'
+    );
+    expect(gallery).toBeDefined();
+  });
+
+  it('excluded items always carry negation highlight spans covering the negating words', () => {
+    const input = "We don't need login, payments or a blog. No online payment.";
+    const result = analyzeRequest(input);
+    assertInvariants(result);
+    const excluded = result.items.filter((i) => i.excluded);
+    expect(excluded.map((i) => i.value)).toEqual([
+      'login',
+      'payments',
+      'blog',
+      'online payment',
+    ]);
+    for (const item of excluded) {
+      expect(item.negationSpan).toBeDefined();
+      expect(input.slice(item.negationSpan.start, item.negationSpan.end)).toBe(
+        item.negationSpan.text
+      );
+    }
+    const payments = excluded.find((i) => i.value === 'payments');
+    expect(payments.negationSpan.text.toLowerCase()).toBe("don't need");
+  });
 });
 
 describe('Questions, brief, checklist, and edits', () => {

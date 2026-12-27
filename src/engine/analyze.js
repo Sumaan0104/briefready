@@ -140,6 +140,7 @@ function stripInternalMeta(item, id) {
   if (item.conflict) clean.conflict = true;
   if (item.pageKind) clean.pageKind = item.pageKind;
   if (item.constraintKind) clean.constraintKind = item.constraintKind;
+  if (item.negationSpan) clean.negationSpan = item.negationSpan;
   return clean;
 }
 
@@ -181,7 +182,7 @@ export function analyzeRequest(input) {
           negationItems.push(...cont.items);
           excludedSpans.push(...cont.excludedSpans);
         } else {
-          uncertainNegationScopeReason = `Unclear scope after negation: "${activeNegation}"`;
+          uncertainNegationScopeReason = `Unclear scope after negation: "${activeNegation.text}"`;
         }
       }
 
