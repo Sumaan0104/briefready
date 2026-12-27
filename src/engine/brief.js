@@ -49,7 +49,7 @@ export function buildBrief(items) {
   });
 
   const outOfScope = safeItems.filter(
-    (item) => item.field === 'constraints' && item.status === 'confirmed'
+    (item) => item.field === 'constraints' && item.status === 'confirmed' && item.excluded
   );
 
   return {
@@ -64,7 +64,12 @@ export function buildBrief(items) {
 export function buildChecklist(items) {
   const safeItems = Array.isArray(items) ? items : [];
   return safeItems
-    .filter((item) => item.status === 'confirmed' && item.field !== 'constraints')
+    .filter(
+      (item) =>
+        item.status === 'confirmed' &&
+        item.field !== 'constraints' &&
+        !item.excluded
+    )
     .map((item) => ({
       id: item.id,
       field: item.field,
@@ -150,19 +155,123 @@ export function applyUserEdit(items, field, value, nextId = `edit-${Date.now()}`
 }
 
 /**
- * Record a client reply answer for a field.
- * Marks the field as confirmed with source "client-reply".
+ * Edit the Out of scope list manually.
+ * Accepts newline- or comma-separated text entries and replaces excluded constraints items.
  */
-export function applyClientReply(items, field, value, nextId = `reply-${Date.now()}`) {
+export function applyOutOfScopeEdit(items, rawText, idPrefix = `edit-oos-${Date.now()}`) {
+  const kept = items.filter(
+    (item) => !(item.field === 'constraints' && item.status === 'confirmed' && item.excluded)
+  );
+  const entries = String(rawText ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-*]\s*/, '').trim())
+    .filter(Boolean);
+
+  const edited = entries.map((entry, idx) => ({
+    id: `${idPrefix}-${idx + 1}`,
+    field: 'constraints',
+    status: 'confirmed',
+    value: entry,
+    quote: null,
+    start: null,
+    end: null,
+    source: 'user-edit',
+    reason: 'Edited by you',
+    excluded: true,
+  }));
+
+  return [...kept, ...edited];
+}
+
+/**
+ * Record a client reply answer for a field.
+ * - Supports passing `nextId` string (backwards compat) or `{ nextId, scope, targetItemId, targetItemIds }`.
+ * - Resolves all conflicting items in the field with one answer.
+ * - Never overwrites or removes existing user-edit items.
+ * - When scope is "out-of-scope", records a confirmed exclusion under constraints (never enters checklist).
+ */
+export function applyClientReply(items, field, value, optionsOrNextId = `reply-${Date.now()}`) {
   const trimmed = String(value ?? '').trim();
   if (!trimmed) return items;
 
-  // Replace missing/unclear items for the field; keep existing user edits or confirmed items unless missing
+  const opts =
+    typeof optionsOrNextId === 'string'
+      ? { nextId: optionsOrNextId }
+      : optionsOrNextId || {};
+  const nextId = opts.nextId || `reply-${Date.now()}`;
+  const scope = opts.scope === 'out-of-scope' ? 'out-of-scope' : 'in-scope';
+  const targetIds = new Set(
+    opts.targetItemIds
+      ? opts.targetItemIds
+      : opts.targetItemId
+        ? [opts.targetItemId]
+        : []
+  );
+
+  const targetHasConflict =
+    items.some(
+      (item) =>
+        item.field === field &&
+        (item.conflict || item.reason === 'Conflicting values') &&
+        (targetIds.size === 0 || targetIds.has(item.id))
+    );
+
+  // Remove resolved unclear/missing/conflicting items (NEVER remove user edits!)
   const kept = items.filter((item) => {
-    if (item.field !== field) return true;
     if (item.source === 'user-edit') return true;
+    if (item.field !== field) return true;
+    if (item.status === 'confirmed' && !targetHasConflict) return true;
+
+    // One answer resolves ALL conflicting values in the field
+    if (targetHasConflict && (item.conflict || item.reason === 'Conflicting values')) {
+      return false;
+    }
+
+    // If specific target ID(s) were provided, remove only those (plus any missing placeholders for this field)
+    if (targetIds.size > 0) {
+      if (targetIds.has(item.id)) return false;
+      if (item.status === 'missing') return false;
+      return true;
+    }
+
+    // Field-level reply replaces missing/unclear items in this field
     return item.status === 'confirmed';
   });
+
+  if (scope === 'out-of-scope') {
+    const newExclusion = {
+      id: nextId,
+      field: 'constraints',
+      status: 'confirmed',
+      value: trimmed,
+      quote: trimmed,
+      start: null,
+      end: null,
+      source: 'client-reply',
+      reason: 'From client reply',
+      excluded: true,
+    };
+
+    const nextItems = [...kept, newExclusion];
+    // Preserve invariant 4: if removing the only item in a required field left it empty, add missing placeholder
+    if (
+      field !== 'constraints' &&
+      !nextItems.some((item) => item.field === field)
+    ) {
+      nextItems.push({
+        id: `${nextId}-missing`,
+        field,
+        status: 'missing',
+        value: null,
+        quote: null,
+        start: null,
+        end: null,
+        source: 'request',
+        reason: 'Not mentioned in request',
+      });
+    }
+    return nextItems;
+  }
 
   return [
     ...kept,

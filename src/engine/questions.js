@@ -9,11 +9,10 @@ export const DEFAULT_VISIBLE_QUESTIONS = 7;
 export function generateQuestions(items) {
   const safeItems = Array.isArray(items) ? items : [];
   const questions = [];
-  let qIndex = 1;
 
-  const pushQuestion = (category, field, text, itemIds = [], quote = null) => {
+  const pushQuestion = (key, category, field, text, itemIds = [], quote = null) => {
     questions.push({
-      id: `q-${qIndex++}`,
+      id: key,
       category,
       field,
       text,
@@ -36,6 +35,7 @@ export function generateQuestions(items) {
       .map((i) => `"${i.quote || i.value}"`)
       .join(' vs ');
     pushQuestion(
+      `conflict:${field}`,
       'conflicts',
       field,
       QUESTION_TEMPLATES.conflict(label, quotes),
@@ -56,6 +56,7 @@ export function generateQuestions(items) {
         item.reason !== 'Conflicting values'
     );
     const missingItems = fieldItems.filter((item) => item.status === 'missing');
+    const hasConfirmed = fieldItems.some((item) => item.status === 'confirmed');
     const template = QUESTION_TEMPLATES[category];
     if (!template) continue;
 
@@ -63,10 +64,14 @@ export function generateQuestions(items) {
     if (category === 'pages') {
       const hasCount = fieldItems.some((i) => i.pageKind === 'count' && i.status !== 'missing');
       const hasNames = fieldItems.some((i) => i.pageKind === 'name' && i.status === 'confirmed');
+      const hasClientReplyOrEdit = fieldItems.some(
+        (i) => (i.source === 'client-reply' || i.source === 'user-edit') && i.status === 'confirmed'
+      );
       const hasConflict = conflictByField.has('pages');
-      if (hasCount && !hasNames && !hasConflict) {
+      if (hasCount && !hasNames && !hasConflict && !hasClientReplyOrEdit) {
         const countItem = fieldItems.find((i) => i.pageKind === 'count');
         pushQuestion(
+          `pages:count-names:${countItem.id}`,
           'pages',
           'pages',
           template.countWithoutNames(countItem.value),
@@ -83,12 +88,18 @@ export function generateQuestions(items) {
         category === 'constraints' && item.constraintKind !== 'performance'
           ? `You mentioned "${quote}". Should this be out of scope or included?`
           : template.unclear(quote);
-      pushQuestion(category, category, questionText, [item.id], quote);
+      pushQuestion(`unclear:${item.id}`, category, category, questionText, [item.id], quote);
     }
 
-    // Ask about missing fields (skip if already covered by conflict question or unclear items)
-    if (missingItems.length > 0 && nonConflictUnclear.length === 0 && !conflictByField.has(category)) {
+    // Ask about missing fields (skip if already covered by conflict question, unclear items, or confirmed answer)
+    if (
+      missingItems.length > 0 &&
+      nonConflictUnclear.length === 0 &&
+      !conflictByField.has(category) &&
+      !hasConfirmed
+    ) {
       pushQuestion(
+        `missing:${category}`,
         category,
         category,
         template.missing(),

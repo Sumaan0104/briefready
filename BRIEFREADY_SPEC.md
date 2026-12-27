@@ -101,7 +101,7 @@ Idea: an editor marking up a client's message. It should feel like a working doc
 - Fonts: Source Serif 4 for request and brief, Public Sans for controls.
 - Use dividers and spacing instead of stacks of rounded cards.
 - No gradients, glow, glass effects, emoji, hero section, fake statistics, testimonials, all-caps labels or `"AI-powered"` wording.
-- The only motion is the highlight responding to a click.
+- The only motion is the highlight responding to a click. Analysis runs immediately with no artificial loading delay.
 - Visible keyboard focus, good contrast, works at 360px width.
 
 ## Tests

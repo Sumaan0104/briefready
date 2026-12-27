@@ -24,7 +24,7 @@ export const FIELD_LABELS = {
   budget: 'Budget',
   responsibilities: 'Responsibilities',
   hosting: 'Hosting',
-  done: 'Done criteria',
+  done: 'Definition of done',
   constraints: 'Out of scope',
 };
 

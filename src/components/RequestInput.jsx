@@ -1,14 +1,8 @@
 export const SAMPLE_REQUEST =
   "Need a modern 5-page site for my bakery ASAP. Include a contact form and gallery. I'll send photos. No online payment. Maybe a blog later.";
 
-export function RequestInput({
-  value,
-  onChange,
-  onAnalyse,
-  onTrySample,
-  isLoading,
-}) {
-  const canAnalyse = value.trim().length > 0 && !isLoading;
+export function RequestInput({ value, onChange, onAnalyse, onTrySample }) {
+  const canAnalyse = value.trim().length > 0;
 
   return (
     <section className="input-sheet" aria-label="Paste client request">
@@ -26,7 +20,6 @@ export function RequestInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder="Paste the client's email, message, or notes here..."
         spellCheck="true"
-        disabled={isLoading}
       />
       <div className="input-footer">
         <div className="input-actions">
@@ -36,14 +29,9 @@ export function RequestInput({
             onClick={onAnalyse}
             disabled={!canAnalyse}
           >
-            {isLoading ? 'Analysing…' : 'Analyse'}
+            Analyse
           </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={onTrySample}
-            disabled={isLoading}
-          >
+          <button type="button" className="btn" onClick={onTrySample}>
             Try a sample
           </button>
         </div>
@@ -51,17 +39,6 @@ export function RequestInput({
           {value.length.toLocaleString()} characters
         </span>
       </div>
-      {isLoading && (
-        <div className="loading-strip" role="status" aria-live="polite">
-          <div className="loading-row">
-            <span className="loading-spinner" aria-hidden="true" />
-            <span className="loading-text">Reading clauses and checking for unclear details…</span>
-          </div>
-          <div className="loading-track" aria-hidden="true">
-            <div className="loading-bar" />
-          </div>
-        </div>
-      )}
     </section>
   );
 }

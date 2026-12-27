@@ -55,13 +55,13 @@ function applyUnclearReason(items, reason) {
 
 function applyHedges(items, hedges) {
   if (hedges.length === 0) return items;
-  const hedgeText = hedges.map((h) => h.text).join(', ');
+  const hedgeText = hedges.map((h) => h.text).join('", "');
   return items.map((item) => {
     if (item.status === 'unclear') return item;
     return {
       ...item,
       status: 'unclear',
-      reason: `Hedged wording: ${hedgeText}`,
+      reason: `The client said "${hedgeText}"`,
     };
   });
 }
@@ -182,7 +182,7 @@ export function analyzeRequest(input) {
           negationItems.push(...cont.items);
           excludedSpans.push(...cont.excludedSpans);
         } else {
-          uncertainNegationScopeReason = `Unclear scope after negation: "${activeNegation.text}"`;
+          uncertainNegationScopeReason = `Unclear whether "${activeNegation.text}" applies here`;
         }
       }
 
@@ -199,7 +199,10 @@ export function analyzeRequest(input) {
         ...findGoal(clause, excludedSpans),
       ];
 
-      let processedFieldItems = applyHedges(fieldMatches, effectiveHedges);
+      let processedFieldItems = applyHedges(
+        fieldMatches,
+        effectiveHedges
+      );
       if (uncertainNegationScopeReason) {
         processedFieldItems = applyUnclearReason(
           processedFieldItems,

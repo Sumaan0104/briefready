@@ -1,40 +1,151 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FIELD_LABELS } from '../engine/lexicon.js';
+import { getSourceLabel } from '../engine/brief.js';
 import { StatusBadge } from './StatusMark.jsx';
+import { ClientAnswerForm } from './ClientAnswerForm.jsx';
 
-function ItemRow({ item, isSelected, onSelect, registerRef }) {
+function ItemRow({
+  item,
+  isSelected,
+  onSelect,
+  registerRef,
+  hideFieldLabel,
+  allowClientAnswer,
+  isAnswering,
+  onToggleAnswer,
+  onSaveAnswer,
+  canUndo,
+  onUndo,
+}) {
   const showSeparateNegation =
     item.excluded &&
     item.negationSpan &&
+    item.start !== null &&
     item.start > item.negationSpan.end;
+
+  const isFromRequest = item.source === 'request' && item.start !== null;
+  const sourceLabel = getSourceLabel(item.source);
+  const showReason = item.status !== 'confirmed' && item.reason;
 
   return (
     <li className="item-row">
-      <button
-        type="button"
-        ref={(el) => registerRef(item.id, el)}
-        className={`item-button${isSelected ? ' item-button--active' : ''}`}
-        aria-pressed={isSelected}
-        onClick={() => onSelect(item.id)}
-      >
-        <div className="item-top">
-          <span className="item-field">{FIELD_LABELS[item.field] || item.field}</span>
-        </div>
-        <div className="item-value">{item.value}</div>
-        {showSeparateNegation && (
-          <div className="item-quote-note">
-            Negated by &ldquo;{item.negationSpan.text}&rdquo;
+      <div className={`item-container${isSelected ? ' item-container--active' : ''}`}>
+        {isFromRequest ? (
+          <button
+            type="button"
+            ref={(el) => registerRef(item.id, el)}
+            className="item-button"
+            aria-pressed={isSelected}
+            onClick={() => onSelect(item.id)}
+          >
+            {(!hideFieldLabel || sourceLabel) && (
+              <div className="item-top">
+                {!hideFieldLabel && (
+                  <span className="item-field">
+                    {FIELD_LABELS[item.field] || item.field}
+                  </span>
+                )}
+                {sourceLabel && (
+                  <span
+                    className={`source-tag${
+                      item.source === 'user-edit'
+                        ? ' source-tag--edit'
+                        : ' source-tag--reply'
+                    }`}
+                  >
+                    {sourceLabel}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="item-value">{item.value}</div>
+            {showSeparateNegation && (
+              <div className="item-quote-note">
+                Negated by &ldquo;{item.negationSpan.text}&rdquo;
+              </div>
+            )}
+            {showReason && <div className="item-reason">{item.reason}</div>}
+          </button>
+        ) : (
+          <div className="item-button item-button--static">
+            {(!hideFieldLabel || sourceLabel) && (
+              <div className="item-top">
+                {!hideFieldLabel && (
+                  <span className="item-field">
+                    {FIELD_LABELS[item.field] || item.field}
+                  </span>
+                )}
+                {sourceLabel && (
+                  <span
+                    className={`source-tag${
+                      item.source === 'user-edit'
+                        ? ' source-tag--edit'
+                        : ' source-tag--reply'
+                    }`}
+                  >
+                    {sourceLabel}
+                  </span>
+                )}
+              </div>
+            )}
+            <div className="item-value">{item.value}</div>
+            {showReason && <div className="item-reason">{item.reason}</div>}
           </div>
         )}
-        {item.reason && (
-          <div className="item-reason">{item.reason}</div>
+
+        {(allowClientAnswer || canUndo) && (
+          <div className="item-action-bar">
+            {allowClientAnswer && (
+              <button
+                type="button"
+                className="btn-link"
+                onClick={onToggleAnswer}
+              >
+                Add client answer
+              </button>
+            )}
+            {canUndo && (
+              <button
+                type="button"
+                className="btn-link"
+                onClick={onUndo}
+              >
+                Undo
+              </button>
+            )}
+          </div>
         )}
-      </button>
+
+        {isAnswering && (
+          <div className="item-form-pad">
+            <ClientAnswerForm
+              label={`Client answer for ${FIELD_LABELS[item.field] || item.field}`}
+              onSave={(answer, scope) => onSaveAnswer(answer, scope)}
+              onCancel={onToggleAnswer}
+            />
+          </div>
+        )}
+      </div>
     </li>
   );
 }
 
-function ReviewGroup({ title, variant, items, selectedId, onSelect, registerRef, emptyText }) {
+function ReviewGroup({
+  title,
+  variant,
+  items,
+  selectedId,
+  onSelect,
+  registerRef,
+  emptyText,
+  hideFieldLabel = false,
+  allowClientAnswer = false,
+  answeringKey,
+  onSetAnsweringKey,
+  onAddClientAnswer,
+  undoableReplyIds,
+  onUndoReply,
+}) {
   return (
     <div className="review-section">
       <div className="section-header">
@@ -47,22 +158,40 @@ function ReviewGroup({ title, variant, items, selectedId, onSelect, registerRef,
         <p className="empty-section">{emptyText}</p>
       ) : (
         <ul className="item-list">
-          {items.map((item) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              isSelected={item.id === selectedId}
-              onSelect={onSelect}
-              registerRef={registerRef}
-            />
-          ))}
+          {items.map((item) => {
+            const key = `item:${item.id}`;
+            return (
+              <ItemRow
+                key={item.id}
+                item={item}
+                isSelected={item.id === selectedId}
+                onSelect={onSelect}
+                registerRef={registerRef}
+                hideFieldLabel={hideFieldLabel}
+                allowClientAnswer={allowClientAnswer}
+                isAnswering={answeringKey === key}
+                onToggleAnswer={() =>
+                  onSetAnsweringKey(answeringKey === key ? null : key)
+                }
+                onSaveAnswer={(answer, scope) => {
+                  onAddClientAnswer(item.field, answer, {
+                    scope,
+                    targetItemId: item.id,
+                  });
+                  onSetAnsweringKey(null);
+                }}
+                canUndo={undoableReplyIds.has(item.id)}
+                onUndo={() => onUndoReply(item.id)}
+              />
+            );
+          })}
         </ul>
       )}
     </div>
   );
 }
 
-function MissingGroup({ items }) {
+function MissingGroup({ items, answeringKey, onSetAnsweringKey, onAddClientAnswer }) {
   return (
     <div className="review-section">
       <div className="section-header">
@@ -77,11 +206,39 @@ function MissingGroup({ items }) {
         <div className="missing-compact">
           <p className="missing-note">Not mentioned in the request</p>
           <ul className="missing-fields" aria-label="Missing fields">
-            {items.map((item) => (
-              <li key={item.id} className="missing-field-name">
-                {FIELD_LABELS[item.field] || item.field}
-              </li>
-            ))}
+            {items.map((item) => {
+              const key = `missing:${item.field}`;
+              const isAnswering = answeringKey === key;
+              return (
+                <li key={item.id} className="missing-field-row">
+                  <div className="missing-field-top">
+                    <span className="missing-field-name">
+                      {FIELD_LABELS[item.field] || item.field}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => onSetAnsweringKey(isAnswering ? null : key)}
+                    >
+                      Add client answer
+                    </button>
+                  </div>
+                  {isAnswering && (
+                    <ClientAnswerForm
+                      label={`Client answer for ${FIELD_LABELS[item.field] || item.field}`}
+                      onSave={(answer, scope) => {
+                        onAddClientAnswer(item.field, answer, {
+                          scope,
+                          targetItemId: item.id,
+                        });
+                        onSetAnsweringKey(null);
+                      }}
+                      onCancel={() => onSetAnsweringKey(null)}
+                    />
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
@@ -90,29 +247,35 @@ function MissingGroup({ items }) {
 }
 
 function UnsortedSection({ unsorted }) {
+  if (unsorted.length === 0) return null;
   return (
     <div className="review-section">
       <div className="section-header">
         <h3 className="section-title">Unsorted sentences</h3>
         <span className="section-count">{unsorted.length}</span>
       </div>
-      {unsorted.length === 0 ? (
-        <p className="empty-section">All clauses were matched.</p>
-      ) : (
-        <ul className="unsorted-list">
-          {unsorted.map((entry) => (
-            <li key={`${entry.start}-${entry.end}`} className="unsorted-item">
-              {entry.text}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="unsorted-list">
+        {unsorted.map((entry) => (
+          <li key={`${entry.start}-${entry.end}`} className="unsorted-item">
+            {entry.text}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-export function ReviewPanel({ items, unsorted, selectedId, onSelect }) {
+export function ReviewPanel({
+  items,
+  unsorted,
+  selectedId,
+  onSelect,
+  onAddClientAnswer,
+  undoableReplyIds,
+  onUndoReply,
+}) {
   const rowRefs = useRef(new Map());
+  const [answeringKey, setAnsweringKey] = useState(null);
 
   const registerRef = (id, node) => {
     if (node) rowRefs.current.set(id, node);
@@ -140,9 +303,8 @@ export function ReviewPanel({ items, unsorted, selectedId, onSelect }) {
     confirmed.length > 0 || unclear.length > 0 || outOfScope.length > 0;
 
   return (
-    <section className="paper-sheet" aria-label="Review results">
-      <div className="sheet-header">
-        <h2 className="sheet-title">Review</h2>
+    <div className="panel-body">
+      <div className="panel-toolbar">
         <span className="sheet-meta">
           {confirmed.length} confirmed, {unclear.length} unclear, {missing.length} missing, {outOfScope.length} out of scope
         </span>
@@ -165,6 +327,11 @@ export function ReviewPanel({ items, unsorted, selectedId, onSelect }) {
         onSelect={onSelect}
         registerRef={registerRef}
         emptyText="Nothing confirmed in this request."
+        answeringKey={answeringKey}
+        onSetAnsweringKey={setAnsweringKey}
+        onAddClientAnswer={onAddClientAnswer}
+        undoableReplyIds={undoableReplyIds}
+        onUndoReply={onUndoReply}
       />
 
       <ReviewGroup
@@ -175,9 +342,20 @@ export function ReviewPanel({ items, unsorted, selectedId, onSelect }) {
         onSelect={onSelect}
         registerRef={registerRef}
         emptyText="No unclear items found."
+        allowClientAnswer
+        answeringKey={answeringKey}
+        onSetAnsweringKey={setAnsweringKey}
+        onAddClientAnswer={onAddClientAnswer}
+        undoableReplyIds={undoableReplyIds}
+        onUndoReply={onUndoReply}
       />
 
-      <MissingGroup items={missing} />
+      <MissingGroup
+        items={missing}
+        answeringKey={answeringKey}
+        onSetAnsweringKey={setAnsweringKey}
+        onAddClientAnswer={onAddClientAnswer}
+      />
 
       <ReviewGroup
         title="Out of scope"
@@ -187,9 +365,15 @@ export function ReviewPanel({ items, unsorted, selectedId, onSelect }) {
         onSelect={onSelect}
         registerRef={registerRef}
         emptyText="No exclusions mentioned."
+        hideFieldLabel
+        answeringKey={answeringKey}
+        onSetAnsweringKey={setAnsweringKey}
+        onAddClientAnswer={onAddClientAnswer}
+        undoableReplyIds={undoableReplyIds}
+        onUndoReply={onUndoReply}
       />
 
       {hasAnyDetails && <UnsortedSection unsorted={unsorted} />}
-    </section>
+    </div>
   );
 }

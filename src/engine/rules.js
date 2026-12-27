@@ -126,7 +126,7 @@ export function findFastWords(clause) {
         start,
         end,
         source: 'request',
-        reason: `Vague performance constraint: ${match[0]}`,
+        reason: `The client said "${match[0]}" without a target speed`,
         constraintKind: 'performance',
       });
     }
@@ -144,7 +144,7 @@ export function findFastWords(clause) {
       start: m.start,
       end: m.end,
       source: 'request',
-      reason: `Vague deadline: ${m.text}`,
+      reason: `The client said "${m.text}" without a date`,
     });
   }
 
@@ -163,7 +163,7 @@ export function findVagueWords(clause) {
         start: m.start,
         end: m.end,
         source: 'request',
-        reason: `Vague term: ${m.text}`,
+        reason: `The client said "${m.text}" without specifics`,
       });
     }
   }
@@ -206,7 +206,7 @@ export function findNegationContinuations(clause, negationInfo, hedges) {
   const excludedSpans = [];
   const hasHedge = hedges.length > 0;
   const hedgeReason = hasHedge
-    ? `Hedged wording: ${hedges.map((h) => h.text).join(', ')}`
+    ? `The client said "${hedges.map((h) => h.text).join('", "')}"`
     : null;
 
   // Strip trailing sentence punctuation while keeping local offsets accurate
@@ -263,7 +263,7 @@ export function findNegationContinuations(clause, negationInfo, hedges) {
         start: absStart,
         end: absEnd,
         source: 'request',
-        reason: `${hedgeReason} (overrides negation)`,
+        reason: `${hedgeReason} (unclear whether excluded)`,
       });
     } else {
       items.push({
@@ -309,7 +309,7 @@ export function findNegations(clause, hedges) {
       start: m.start,
       end: m.end,
       source: 'request',
-      reason: 'Vague deadline: no rush',
+      reason: 'The client said "no rush"',
     });
   }
 
@@ -329,7 +329,7 @@ export function findNegations(clause, hedges) {
   const uniqueNegations = dedupeLongest(allNegations);
   const hasHedge = hedges.length > 0;
   const hedgeReason = hasHedge
-    ? `Hedged wording: ${hedges.map((h) => h.text).join(', ')}`
+    ? `The client said "${hedges.map((h) => h.text).join('", "')}"`
     : null;
 
   for (const neg of uniqueNegations) {
@@ -374,7 +374,7 @@ export function findNegations(clause, hedges) {
         start: fullStart,
         end: fullEnd,
         source: 'request',
-        reason: `${hedgeReason} (overrides negation)`,
+        reason: `${hedgeReason} (unclear whether excluded)`,
       });
     } else {
       items.push({
@@ -542,7 +542,7 @@ function parseNumericDate(raw) {
       key: raw.toLowerCase(),
       dateParts: null,
       status: 'unclear',
-      reason: 'Ambiguous date format (DD/MM or MM/DD)',
+      reason: `Ambiguous date "${raw}" (DD/MM or MM/DD)`,
     };
   }
 
@@ -625,7 +625,7 @@ export function findDates(clause, excludedSpans = []) {
         start,
         end,
         source: 'request',
-        reason: `Relative date: ${match[0]}`,
+        reason: `The client gave a relative date: "${match[0]}"`,
         normalizedValue: match[0].toLowerCase().replace(/\s+/g, ' '),
       });
     }

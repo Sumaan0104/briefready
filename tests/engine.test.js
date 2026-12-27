@@ -621,4 +621,103 @@ describe('Questions, brief, checklist, and edits', () => {
     expect(replyItem.status).toBe('confirmed');
     expect(replyItem.source).toBe('client-reply');
   });
+
+  it('sample (Test A) gives 7 questions with page names first', () => {
+    const sample =
+      "Need a modern 5-page site for my bakery ASAP. Include a contact form and gallery. I'll send photos. No online payment. Maybe a blog later.";
+    const result = analyzeRequest(sample);
+    const q = generateQuestions(result.items);
+
+    expect(q.all).toHaveLength(7);
+    expect(q.all[0].field).toBe('pages');
+    expect(q.all[0].text.toLowerCase()).toContain('which specific pages');
+  });
+
+  it('"No blog" marked out of scope never enters the checklist', () => {
+    const sample =
+      "Need a modern 5-page site for my bakery ASAP. Include a contact form and gallery. I'll send photos. No online payment. Maybe a blog later.";
+    const result = analyzeRequest(sample);
+    const blogItem = result.items.find((i) => i.value === 'blog');
+    const updated = applyClientReply(result.items, 'features', 'No blog', {
+      scope: 'out-of-scope',
+      targetItemId: blogItem.id,
+      nextId: 'reply-blog-oos',
+    });
+
+    const checklist = buildChecklist(updated);
+    expect(checklist.some((c) => c.value.toLowerCase().includes('blog'))).toBe(false);
+
+    const brief = buildBrief(updated);
+    expect(brief.outOfScope.some((i) => i.value === 'No blog')).toBe(true);
+    expect(generateQuestions(updated).all.some((q) => q.quote === 'blog')).toBe(false);
+  });
+
+  it('edits survive a client answer (same field and other fields)', () => {
+    const result = analyzeRequest('We need 5 pages. Actually make it 8 pages. Maybe a blog.');
+    const withBudgetEdit = applyUserEdit(result.items, 'budget', '$3,000', 'edit-budget');
+    const withFeatureEdit = applyUserEdit(withBudgetEdit, 'features', 'Contact form', 'edit-features');
+
+    const withDeadlineReply = applyClientReply(withFeatureEdit, 'deadline', '20 March', {
+      scope: 'in-scope',
+      nextId: 'reply-deadline',
+    });
+    const withFeatureReply = applyClientReply(withDeadlineReply, 'features', 'Gallery', {
+      scope: 'in-scope',
+      nextId: 'reply-gallery',
+    });
+
+    expect(
+      withFeatureReply.some((i) => i.id === 'edit-budget' && i.value === '$3,000' && i.source === 'user-edit')
+    ).toBe(true);
+    expect(
+      withFeatureReply.some((i) => i.id === 'edit-features' && i.value === 'Contact form' && i.source === 'user-edit')
+    ).toBe(true);
+
+    const brief = buildBrief(withFeatureReply);
+    expect(brief.fields.find((f) => f.field === 'budget').sourceLabel).toBe('Edited by you');
+    expect(brief.fields.find((f) => f.field === 'features').sourceLabel).toBe('Edited by you');
+  });
+
+  it('one client answer resolves all conflicting values in a field', () => {
+    const result = analyzeRequest('We need 5 pages. Actually make it 8 pages.');
+    const updated = applyClientReply(result.items, 'pages', '6 pages: Home, About, Services, Menu, Gallery, Contact', {
+      scope: 'in-scope',
+      nextId: 'reply-pages',
+    });
+    const pageItems = updated.filter((i) => i.field === 'pages');
+    expect(pageItems).toHaveLength(1);
+    expect(pageItems[0].status).toBe('confirmed');
+    expect(pageItems[0].source).toBe('client-reply');
+    expect(generateQuestions(updated).all.some((q) => q.category === 'conflicts')).toBe(false);
+  });
+
+  it('"modern" and "ASAP" never appear as confirmed in the brief or checklist', () => {
+    const sample =
+      "Need a modern 5-page site for my bakery ASAP. Include a contact form and gallery. I'll send photos. No online payment. Maybe a blog later.";
+    const result = analyzeRequest(sample);
+    const brief = buildBrief(result.items);
+    const checklist = buildChecklist(result.items);
+
+    const design = brief.fields.find((f) => f.field === 'design');
+    const deadline = brief.fields.find((f) => f.field === 'deadline');
+    expect(design.text).toBe(TBC_TEXT);
+    expect(deadline.text).toBe(TBC_TEXT);
+
+    const allConfirmedText = [
+      ...brief.fields.filter((f) => f.status === 'confirmed').map((f) => f.text),
+      ...checklist.map((c) => c.value),
+    ].join(' ');
+    expect(allConfirmedText.toLowerCase()).not.toContain('modern');
+    expect(allConfirmedText.toLowerCase()).not.toContain('asap');
+  });
+
+  it('writes unclear reasons plainly', () => {
+    const hedged = analyzeRequest('Maybe a blog.');
+    const blog = hedged.items.find((i) => i.value === 'blog');
+    expect(blog.reason).toBe('The client said "Maybe"');
+
+    const lower = analyzeRequest('Include maybe a blog.');
+    const lowerBlog = lower.items.find((i) => i.value === 'blog');
+    expect(lowerBlog.reason).toBe('The client said "maybe"');
+  });
 });
