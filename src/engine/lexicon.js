@@ -169,7 +169,58 @@ export const WEEKDAYS = [
   'sun',
 ];
 
+export const MIXED_LANGUAGE_WORDS = [
+  'nahi',
+  'nathi',
+  'chahiye',
+  'hai',
+  'joiye',
+  'joitu',
+];
+
+export const BUDGET_APPROX_WORDS = [
+  'approximately',
+  'approx.',
+  'approx',
+  'around',
+  'about',
+  'roughly',
+  'nearly',
+  'or so',
+];
+
+export const BUDGET_CONTEXT_WORDS = [
+  'budget',
+  'cost',
+  'price',
+  'pricing',
+  'spend',
+  'spending',
+  'fee',
+  'fees',
+  'pay',
+  'paying',
+  'rate',
+  'quote',
+  'estimate',
+];
+
+export const USER_ACTION_FEATURE_PATTERN =
+  /\b(?:students?|users?|customers?|clients?|members?|visitors?|guests?|admins?|staff|teachers?|parents?|patients?|buyers?|sellers?|employees?|readers?|people)\s+(?:can|should|must|could|need to|needs to|will be able to|should be able to|must be able to)\s+[^.!?;,]+/gi;
+
+export const EVENT_DEADLINE_PATTERN =
+  /\b(?:before|after|by|around|until)\s+(?:the\s+|my\s+|our\s+)?(?:exams?|finals?|diwali|christmas|easter|eid|holi|navratri|dussehra|new\s+year(?:'s)?|valentine(?:'s)?(?:\s+day)?|black\s+friday|cyber\s+monday|pongal|onam|fest(?:ival)?|event|conference|summit|wedding|expo|trade\s+show|season|holidays?|opening|grand\s+opening|semester|term|q[1-4]|summer|winter|spring|autumn|fall)\b/gi;
+
+export const REFERENCE_PATTERN =
+  /\b(?:similar\s+to|inspired\s+by|like)\s+(?:the\s+)?[A-Z][A-Za-z0-9.+-]*(?:\s+app|\s+site|\s+website)?\b/g;
+
+export const REVISION_CUE_PATTERN =
+  /\b(?:actually|sorry|correction|instead|make\s+it|change\s+(?:it\s+)?to|update\s+(?:it\s+)?to)\b/i;
+
 export const FEATURE_TERMS = [
+  'whatsapp chat',
+  'whatsapp integration',
+  'whatsapp',
   'online payment',
   'online payments',
   'contact form',
@@ -177,6 +228,7 @@ export const FEATURE_TERMS = [
   'sign up form',
   'sign-up form',
   'booking system',
+  'cross-platform',
   'live chat',
   'admin panel',
   'social media',
@@ -211,6 +263,8 @@ export const FEATURE_TERMS = [
   'integrations',
   'multilingual',
   'responsive',
+  'android',
+  'ios',
   'forms',
   'form',
   'menu',
@@ -324,7 +378,6 @@ export const DESIGN_TERMS = [
   'playful',
   'corporate',
   'luxury',
-  'redesign',
 ];
 
 export const RESPONSIBILITY_PATTERNS = [

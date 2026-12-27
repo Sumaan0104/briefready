@@ -742,3 +742,230 @@ describe('Input state checks', () => {
     expect(isMostlyNonEnglish('Мне нужен сайт для пекарни')).toBe(true);
   });
 });
+
+describe('Stress-test messages and general rules (Rules 1–8)', () => {
+  it('Stress 1: coaching classes request', () => {
+    const result = analyzeRequest(
+      'I need a website for my coaching classes. Students should see the timetable and pay fees online. Budget around 10k. Need it before exams.'
+    );
+    assertInvariants(result);
+    expect(
+      result.items.some(
+        (i) => i.field === 'goal' && i.status === 'confirmed' && i.quote.includes('website')
+      )
+    ).toBe(true);
+    expect(
+      result.items.some(
+        (i) =>
+          i.field === 'features' &&
+          i.status === 'confirmed' &&
+          i.quote === 'Students should see the timetable and pay fees online'
+      )
+    ).toBe(true);
+    expect(
+      result.items.some(
+        (i) => i.field === 'budget' && i.status === 'unclear' && i.quote === 'around 10k'
+      )
+    ).toBe(true);
+    expect(
+      result.items.some(
+        (i) => i.field === 'deadline' && i.status === 'unclear' && i.quote === 'before exams'
+      )
+    ).toBe(true);
+    expect(result.unsorted).toHaveLength(0);
+  });
+
+  it('Stress 2: redesign shop site request', () => {
+    const result = analyzeRequest(
+      "Redesign our shop site. Keep it simple. We can't do without WhatsApp chat. Not sure who will write the text."
+    );
+    assertInvariants(result);
+    expect(
+      result.items.some(
+        (i) => i.field === 'goal' && i.status === 'confirmed' && i.quote === 'Redesign our shop site'
+      )
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'design' && i.status === 'confirmed')
+    ).toBe(false);
+    expect(
+      result.items.some((i) => i.field === 'design' && i.status === 'unclear' && i.quote === 'simple')
+    ).toBe(true);
+    const whatsapp = result.items.filter(
+      (i) => i.field === 'features' && i.status === 'confirmed'
+    );
+    expect(whatsapp).toHaveLength(1);
+    expect(whatsapp[0].quote).toBe('WhatsApp chat');
+    expect(
+      result.items.some((i) => i.field === 'constraints' && i.excluded)
+    ).toBe(false);
+    expect(
+      result.items.some((i) => i.field === 'content' && i.status === 'unclear' && i.quote === 'text')
+    ).toBe(true);
+    expect(result.unsorted).toHaveLength(0);
+  });
+
+  it('Stress 3: app like Zomato with revised budget', () => {
+    const result = analyzeRequest(
+      'Need an app like Zomato, cheap, maybe iOS too. Budget is 40,000. Actually make it 50,000.'
+    );
+    assertInvariants(result);
+    expect(
+      result.items.some((i) => i.field === 'goal' && i.status === 'confirmed' && i.quote === 'app')
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'design' && i.status === 'unclear' && i.quote === 'like Zomato')
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'budget' && i.status === 'unclear' && i.quote === 'cheap')
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'features' && i.status === 'unclear' && i.quote === 'iOS')
+    ).toBe(true);
+    const b40 = result.items.find((i) => i.field === 'budget' && i.quote === '40,000');
+    const b50 = result.items.find((i) => i.field === 'budget' && i.quote === '50,000');
+    expect(b40).toBeDefined();
+    expect(b50).toBeDefined();
+    expect(b40.status).toBe('unclear');
+    expect(b50.status).toBe('unclear');
+    expect(b40.reason).toBe('Conflicting values');
+    expect(b50.reason).toBe('Conflicting values');
+    expect(result.unsorted).toHaveLength(0);
+  });
+
+  it('Stress 4: mixed English/Hindi hotel request', () => {
+    const result = analyzeRequest(
+      'I want a website for my hotel. Online booking nahi chahiye. Jaldi banana hai.'
+    );
+    assertInvariants(result);
+    expect(
+      result.items.some(
+        (i) => i.field === 'goal' && i.status === 'confirmed' && i.quote === 'website for my hotel'
+      )
+    ).toBe(true);
+    const booking = result.items.find((i) => i.field === 'features' && i.quote === 'booking');
+    expect(booking).toBeDefined();
+    expect(booking.status).toBe('unclear');
+    expect(booking.reason).toBe('Mixed language, please confirm');
+    expect(booking.excluded).toBeUndefined();
+    expect(result.unsorted.map((u) => u.text)).toContain('Jaldi banana hai.');
+  });
+
+  it('Rule 1 (reworded): mixed language words mark every item in sentence unclear', () => {
+    const gu = analyzeRequest('Need a gallery nathi joiye.');
+    assertInvariants(gu);
+    const gallery = gu.items.find((i) => i.quote === 'gallery');
+    expect(gallery.status).toBe('unclear');
+    expect(gallery.reason).toBe('Mixed language, please confirm');
+
+    const hi = analyzeRequest('Payment option joitu hai.');
+    assertInvariants(hi);
+    const payment = hi.items.find((i) => i.quote.toLowerCase() === 'payment');
+    expect(payment.status).toBe('unclear');
+    expect(payment.reason).toBe('Mixed language, please confirm');
+  });
+
+  it('Rule 2 (reworded): nothing is silently dropped even with hedges', () => {
+    const r1 = analyzeRequest('Maybe something quirky.');
+    assertInvariants(r1);
+    expect(r1.unsorted.map((u) => u.text)).toContain('Maybe something quirky.');
+
+    const r2 = analyzeRequest('Need a site, maybe later.');
+    assertInvariants(r2);
+    expect(r2.unsorted.map((u) => u.text)).toContain('maybe later.');
+  });
+
+  it('Rule 3 (reworded): role + modal verbs describe features', () => {
+    const r1 = analyzeRequest('Customers can track orders in real time.');
+    assertInvariants(r1);
+    expect(
+      r1.items.some(
+        (i) =>
+          i.field === 'features' &&
+          i.status === 'confirmed' &&
+          i.quote === 'Customers can track orders in real time'
+      )
+    ).toBe(true);
+
+    const r2 = analyzeRequest('Admin must approve new vendor profiles.');
+    assertInvariants(r2);
+    expect(
+      r2.items.some(
+        (i) =>
+          i.field === 'features' &&
+          i.status === 'confirmed' &&
+          i.quote === 'Admin must approve new vendor profiles'
+      )
+    ).toBe(true);
+  });
+
+  it('Rule 4 (reworded): budgets without ₹ including lakh and approx/about', () => {
+    const r1 = analyzeRequest('Budget is 1 lakh.');
+    assertInvariants(r1);
+    expect(
+      r1.items.some((i) => i.field === 'budget' && i.status === 'confirmed' && i.quote === '1 lakh')
+    ).toBe(true);
+
+    const r2 = analyzeRequest('Cost should be about 25k. Or approx. 30,000.');
+    assertInvariants(r2);
+    const budgets = r2.items.filter((i) => i.field === 'budget');
+    expect(budgets.length).toBeGreaterThanOrEqual(2);
+    expect(budgets.every((b) => b.status === 'unclear')).toBe(true);
+  });
+
+  it('Rule 5 (reworded): "Actually make it X" inherits previous topic and conflicts', () => {
+    const r1 = analyzeRequest('We need 4 pages. Actually make it 7.');
+    assertInvariants(r1);
+    const pages = r1.items.filter((i) => i.field === 'pages');
+    expect(pages).toHaveLength(2);
+    expect(pages.every((p) => p.status === 'unclear' && p.reason === 'Conflicting values')).toBe(true);
+
+    const r2 = analyzeRequest('Budget is 20k. Sorry, make it 35k.');
+    assertInvariants(r2);
+    const budgets = r2.items.filter((i) => i.field === 'budget');
+    expect(budgets).toHaveLength(2);
+    expect(budgets.every((b) => b.status === 'unclear' && b.reason === 'Conflicting values')).toBe(true);
+  });
+
+  it('Rule 6 (reworded): event-relative deadlines are unclear', () => {
+    const r1 = analyzeRequest('Launch before Diwali.');
+    assertInvariants(r1);
+    expect(
+      r1.items.some((i) => i.field === 'deadline' && i.status === 'unclear' && i.quote === 'before Diwali')
+    ).toBe(true);
+
+    const r2 = analyzeRequest('Need it ready by the conference.');
+    assertInvariants(r2);
+    expect(
+      r2.items.some((i) => i.field === 'deadline' && i.status === 'unclear' && i.quote === 'by the conference')
+    ).toBe(true);
+  });
+
+  it('Rule 7 (reworded): "Redesign ..." is goal, never design requirement', () => {
+    const r1 = analyzeRequest('Redesign my portfolio website.');
+    assertInvariants(r1);
+    expect(r1.items.some((i) => i.field === 'goal' && i.status === 'confirmed')).toBe(true);
+    expect(r1.items.some((i) => i.field === 'design' && i.status === 'confirmed')).toBe(false);
+
+    const r2 = analyzeRequest('Redesign the clinic portal.');
+    assertInvariants(r2);
+    expect(r2.items.some((i) => i.field === 'goal' && i.status === 'confirmed')).toBe(true);
+    expect(r2.items.some((i) => i.field === 'design' && i.status === 'confirmed')).toBe(false);
+  });
+
+  it('Rule 8 (reworded): Android/iOS features, references unclear, WhatsApp chat as one feature', () => {
+    const r1 = analyzeRequest('Build an Android app similar to Airbnb.');
+    assertInvariants(r1);
+    expect(
+      r1.items.some((i) => i.field === 'features' && i.status === 'confirmed' && i.quote === 'Android')
+    ).toBe(true);
+    expect(
+      r1.items.some((i) => i.field === 'design' && i.status === 'unclear' && i.quote === 'similar to Airbnb')
+    ).toBe(true);
+
+    const r2 = analyzeRequest('Add WhatsApp chat and iOS support.');
+    assertInvariants(r2);
+    const features = r2.items.filter((i) => i.field === 'features' && i.status === 'confirmed');
+    expect(features.map((f) => f.quote)).toEqual(['WhatsApp chat', 'iOS']);
+  });
+});

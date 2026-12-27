@@ -1,11 +1,15 @@
 import {
+  BUDGET_APPROX_WORDS,
+  BUDGET_CONTEXT_WORDS,
   CONTENT_TERMS,
   DESIGN_TERMS,
   DONE_TERMS,
+  EVENT_DEADLINE_PATTERN,
   FEATURE_TERMS,
   GOAL_TERMS,
   HEDGES,
   HOSTING_TERMS,
+  MIXED_LANGUAGE_WORDS,
   MONTH_NAMES,
   NEGATION_PHRASES,
   NO_RUSH_PHRASE,
@@ -14,7 +18,10 @@ import {
   PAGE_NAME_TERMS,
   PERFORMANCE_FAST_PATTERNS,
   POSITIVE_CLAUSE_OPENERS,
+  REFERENCE_PATTERN,
   RESPONSIBILITY_PATTERNS,
+  REVISION_CUE_PATTERN,
+  USER_ACTION_FEATURE_PATTERN,
   VAGUE_WORDS,
   WEEKDAYS,
 } from './lexicon.js';
@@ -607,9 +614,11 @@ export function findDates(clause, excludedSpans = []) {
     /\b(?:end of (?:the\s+)?(?:month|week|year)|month[\s-]end|week[\s-]end|year[\s-]end)\b/gi,
     /\b(?:tomorrow|today|tonight)\b/gi,
     /\b(?:early|mid|late)\s+(?:next\s+)?(?:week|month|year)\b/gi,
+    EVENT_DEADLINE_PATTERN,
   ];
 
   for (const regex of relativeDatePatterns) {
+    regex.lastIndex = 0;
     let match;
     while ((match = regex.exec(clause.text)) !== null) {
       const start = clause.start + match.index;
@@ -617,6 +626,7 @@ export function findDates(clause, excludedSpans = []) {
       if (overlapsAny(start, end, excludedSpans)) continue;
       if (overlapsAny(start, end, matchedSpans)) continue;
       matchedSpans.push({ start, end });
+      const isEvent = regex === EVENT_DEADLINE_PATTERN;
       items.push({
         field: 'deadline',
         status: 'unclear',
@@ -625,7 +635,9 @@ export function findDates(clause, excludedSpans = []) {
         start,
         end,
         source: 'request',
-        reason: `The client gave a relative date: "${match[0]}"`,
+        reason: isEvent
+          ? `The client gave a relative deadline: "${match[0]}"`
+          : `The client gave a relative date: "${match[0]}"`,
         normalizedValue: match[0].toLowerCase().replace(/\s+/g, ' '),
       });
     }
@@ -634,37 +646,193 @@ export function findDates(clause, excludedSpans = []) {
   return dedupeLongest(items);
 }
 
-export function findBudgets(clause, excludedSpans = []) {
-  const items = [];
-  // Currency symbol or code + amount (supports ₹15,000, $500, €1,000, Rs. 15,000, INR 15000, ranges)
-  const currencyRegex =
-    /(?:(?:₹|\$|€|£|¥)\s*\d[\d,]*(?:\.\d+)?(?:\s*[kK])?|\b(?:Rs\.?|INR|USD|EUR|GBP|AUD|CAD)\s*\d[\d,]*(?:\.\d+)?(?:\s*[kK])?|\d[\d,]*(?:\.\d+)?(?:\s*[kK])?\s*(?:rupees?|dollars?|euros?|pounds?|INR|USD|EUR|GBP)\b)(?:\s*(?:-|–|to)\s*(?:(?:₹|\$|€|£|¥)\s*)?\d[\d,]*(?:\.\d+)?(?:\s*[kK])?)?/gi;
+function normalizeBudgetAmount(rawText) {
+  const cleaned = rawText.toLowerCase().replace(/[\s,]+/g, '');
+  const unitMatch = cleaned.match(
+    /(\d+(?:\.\d+)?)(lakhs?|lacs?|crores?|cr|k|m)?/
+  );
+  if (!unitMatch) return cleaned;
+  const num = Number(unitMatch[1]);
+  const unit = unitMatch[2] || '';
+  let mult = 1;
+  if (unit === 'k') mult = 1000;
+  else if (unit === 'lakh' || unit === 'lakhs' || unit === 'lac' || unit === 'lacs') mult = 100000;
+  else if (unit === 'crore' || unit === 'crores' || unit === 'cr') mult = 10000000;
+  else if (unit === 'm') mult = 1000000;
+  return String(Math.round(num * mult));
+}
 
-  let match;
-  while ((match = currencyRegex.exec(clause.text)) !== null) {
-    const start = clause.start + match.index;
-    const end = start + match[0].length;
-    if (overlapsAny(start, end, excludedSpans)) continue;
-    const raw = match[0].trim();
-    const trimEnd = raw.length;
-    items.push({
-      field: 'budget',
-      status: 'confirmed',
-      value: raw,
-      quote: raw,
-      start,
-      end: start + trimEnd,
-      source: 'request',
-      reason: 'Budget specified',
-      normalizedValue: raw.toLowerCase().replace(/[\s,]+/g, ''),
-    });
+function findApproxWordBefore(clauseText, localStart) {
+  const prefix = clauseText.slice(0, localStart);
+  for (const word of BUDGET_APPROX_WORDS) {
+    const pattern = new RegExp(`(${escapeRegExp(word)})\\s*$`, 'i');
+    const match = prefix.match(pattern);
+    if (match) {
+      return {
+        text: match[1],
+        offsetFromStart: match[0].length,
+      };
+    }
+  }
+  return null;
+}
+
+export function findBudgets(clause, excludedSpans = [], options = {}) {
+  const allowPlainNumber = Boolean(options.allowPlainNumber);
+  const hasBudgetContext =
+    allowPlainNumber ||
+    BUDGET_CONTEXT_WORDS.some((w) => findWholeWordMatches(clause, w).length > 0) ||
+    BUDGET_APPROX_WORDS.some((w) => findWholeWordMatches(clause, w).length > 0);
+
+  const items = [];
+  const matchedSpans = [];
+
+  const patterns = [
+    // Explicit currency symbol or code + amount (ranges supported)
+    /(?:(?:₹|\$|€|£|¥)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?|\b(?:Rs\.?|INR|USD|EUR|GBP|AUD|CAD)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?|\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?\s*(?:rupees?|dollars?|euros?|pounds?|INR|USD|EUR|GBP)\b)(?:\s*(?:-|–|to)\s*(?:(?:₹|\$|€|£|¥)\s*)?\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?)?/gi,
+    // Indian & shorthand amounts without currency symbol: "1 lakh", "1.5 lakhs", "2 lac", "1 crore"
+    /\b\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|crores?|cr)\b/gi,
+    // Shorthand "10k", "50k" (avoid "4k" video resolution unless in budget context)
+    /\b\d+(?:\.\d+)?\s*k\b/gi,
+  ];
+
+  if (hasBudgetContext) {
+    // Plain number amounts in budget context: "Budget is 40,000", "Actually make it 50,000"
+    patterns.push(/\b\d{1,3}(?:,\d{2,3})+(?:\.\d+)?\b|\b\d{3,}(?:\.\d+)?\b/g);
+  }
+
+  for (let pIdx = 0; pIdx < patterns.length; pIdx++) {
+    const regex = patterns[pIdx];
+    regex.lastIndex = 0;
+    let match;
+    while ((match = regex.exec(clause.text)) !== null) {
+      const localStart = match.index;
+      const raw = match[0].trim();
+      // Guard against "4k" resolution when there is no budget context
+      if (pIdx === 2 && !hasBudgetContext && /^4\s*k$/i.test(raw)) continue;
+
+      const start = clause.start + localStart;
+      const end = start + raw.length;
+      if (overlapsAny(start, end, excludedSpans)) continue;
+      if (overlapsAny(start, end, matchedSpans)) continue;
+
+      const approx = findApproxWordBefore(clause.text, localStart);
+      const quoteStart = approx ? start - approx.offsetFromStart : start;
+      const quoteText = clause.text.slice(
+        quoteStart - clause.start,
+        end - clause.start
+      );
+
+      matchedSpans.push({ start: quoteStart, end });
+      items.push({
+        field: 'budget',
+        status: approx ? 'unclear' : 'confirmed',
+        value: quoteText,
+        quote: quoteText,
+        start: quoteStart,
+        end,
+        source: 'request',
+        reason: approx
+          ? `The client said "${approx.text}"`
+          : 'Budget specified',
+        normalizedValue: normalizeBudgetAmount(raw),
+      });
+    }
   }
 
   return dedupeLongest(items);
 }
 
+export function findUserActionFeatures(clause, excludedSpans = []) {
+  const items = [];
+  USER_ACTION_FEATURE_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = USER_ACTION_FEATURE_PATTERN.exec(clause.text)) !== null) {
+    const raw = match[0].replace(/[.!?;,]+$/, '').trim();
+    const start = clause.start + match.index;
+    const end = start + raw.length;
+    if (overlapsAny(start, end, excludedSpans)) continue;
+    items.push({
+      field: 'features',
+      status: 'confirmed',
+      value: raw,
+      quote: raw,
+      start,
+      end,
+      source: 'request',
+      reason: 'Feature described as user action',
+    });
+  }
+  return items;
+}
+
+export function findReferences(clause, excludedSpans = []) {
+  const items = [];
+  REFERENCE_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = REFERENCE_PATTERN.exec(clause.text)) !== null) {
+    const raw = match[0].trim();
+    const start = clause.start + match.index;
+    const end = start + raw.length;
+    if (overlapsAny(start, end, excludedSpans)) continue;
+    items.push({
+      field: 'design',
+      status: 'unclear',
+      value: raw,
+      quote: raw,
+      start,
+      end,
+      source: 'request',
+      reason: `The client gave a reference ("${raw}") without specifics`,
+    });
+  }
+  return items;
+}
+
+export function findMixedLanguageWords(text) {
+  const fakeClause = { text, start: 0, end: text.length };
+  const found = [];
+  for (const word of MIXED_LANGUAGE_WORDS) {
+    for (const m of findWholeWordMatches(fakeClause, word)) {
+      found.push(m);
+    }
+  }
+  return found;
+}
+
+export function hasRevisionCue(clauseText) {
+  return REVISION_CUE_PATTERN.test(clauseText);
+}
+
+export function findStandalonePageCount(clause, excludedSpans = []) {
+  const match = clause.text.match(
+    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/i
+  );
+  if (!match) return [];
+  const start = clause.start + match.index;
+  const end = start + match[0].length;
+  if (overlapsAny(start, end, excludedSpans)) return [];
+  const rawNum = match[1].toLowerCase();
+  const numericValue = NUMBER_WORDS[rawNum] ?? Number(rawNum);
+  return [
+    {
+      field: 'pages',
+      status: 'confirmed',
+      value: match[0],
+      quote: match[0],
+      start,
+      end,
+      source: 'request',
+      reason: 'Page count updated',
+      pageKind: 'count',
+      normalizedValue: String(numericValue),
+    },
+  ];
+}
+
 export function findFeatures(clause, excludedSpans = []) {
-  return findTermMatches(clause, FEATURE_TERMS, excludedSpans).map((m) => ({
+  const actionItems = findUserActionFeatures(clause, excludedSpans);
+  const termItems = findTermMatches(clause, FEATURE_TERMS, excludedSpans).map((m) => ({
     field: 'features',
     status: 'confirmed',
     value: m.text,
@@ -674,6 +842,7 @@ export function findFeatures(clause, excludedSpans = []) {
     source: 'request',
     reason: 'Feature requested',
   }));
+  return dedupeLongest([...actionItems, ...termItems]);
 }
 
 export function findContent(clause, excludedSpans = []) {
@@ -758,26 +927,36 @@ export function findGoal(clause, excludedSpans = []) {
   const matches = findTermMatches(clause, GOAL_TERMS, excludedSpans);
   if (matches.length === 0) return [];
   const first = matches[0];
-  // If followed by "for <noun phrase>", extend quote up to any vague word / punctuation / connector
   const localAfter = first.end - clause.start;
   const afterText = clause.text.slice(localAfter);
-  const forMatch = afterText.match(
-    /^\s+for\s+(?:my|our|a|an|the)?\s*([a-z0-9'-]+(?:\s+[a-z0-9'-]+){0,2})/i
-  );
 
   let end = first.end;
-  if (forMatch) {
-    let phrase = forMatch[0];
-    // Trim off any trailing vague word (e.g. "ASAP", "quickly", "soon")
-    const vagueSet = new Set(VAGUE_WORDS.map((v) => v.term.toLowerCase()));
-    const words = phrase.trimStart().split(/\s+/);
-    while (words.length > 0 && vagueSet.has(words[words.length - 1].toLowerCase())) {
-      words.pop();
+  // "Redesign our shop site" -> capture the whole redesign target phrase as one goal item
+  if (first.term.toLowerCase() === 'redesign' || first.term.toLowerCase() === 'rebuild') {
+    const targetMatch = afterText.match(
+      /^\s+(?:my|our|the|a|an)\s+([a-z0-9'-]+(?:\s+[a-z0-9'-]+){0,2})/i
+    );
+    if (targetMatch) {
+      end = first.end + targetMatch[0].length;
     }
-    if (words.length > 1) {
-      const leadingSpaces = phrase.length - phrase.trimStart().length;
-      const trimmedPhrase = ' '.repeat(leadingSpaces) + words.join(' ');
-      end = first.end + trimmedPhrase.length;
+  } else {
+    // If followed by "for <noun phrase>", extend quote up to any vague word / punctuation / connector
+    const forMatch = afterText.match(
+      /^\s+for\s+(?:my|our|a|an|the)?\s*([a-z0-9'-]+(?:\s+[a-z0-9'-]+){0,2})/i
+    );
+
+    if (forMatch) {
+      let phrase = forMatch[0];
+      const vagueSet = new Set(VAGUE_WORDS.map((v) => v.term.toLowerCase()));
+      const words = phrase.trimStart().split(/\s+/);
+      while (words.length > 0 && vagueSet.has(words[words.length - 1].toLowerCase())) {
+        words.pop();
+      }
+      if (words.length > 1) {
+        const leadingSpaces = phrase.length - phrase.trimStart().length;
+        const trimmedPhrase = ' '.repeat(leadingSpaces) + words.join(' ');
+        end = first.end + trimmedPhrase.length;
+      }
     }
   }
 

@@ -10,11 +10,15 @@ import {
   findGoal,
   findHedges,
   findHosting,
+  findMixedLanguageWords,
   findNegationContinuations,
   findNegations,
   findPages,
+  findReferences,
   findResponsibilities,
+  findStandalonePageCount,
   findVagueWords,
+  hasRevisionCue,
   isListContinuationClause,
   isPositiveClauseOpener,
 } from './rules.js';
@@ -100,6 +104,50 @@ function groupCommaClauses(text, clauses) {
     }
   }
   return groups;
+}
+
+function groupSentenceClauses(text, clauses) {
+  if (clauses.length === 0) return [];
+  const sentences = [[clauses[0]]];
+  for (let i = 1; i < clauses.length; i++) {
+    const prev = clauses[i - 1];
+    const curr = clauses[i];
+    const gap = text.slice(prev.end, curr.start);
+    const endsWithTerminator = /[.!?;]$/.test(prev.text);
+    const breaksSentence = endsWithTerminator || /[.!?;]/.test(gap) || /[\r\n]/.test(gap);
+    if (breaksSentence) {
+      sentences.push([curr]);
+    } else {
+      sentences[sentences.length - 1].push(curr);
+    }
+  }
+  return sentences;
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function isPureHedgeClause(clause, hedges) {
+  if (hedges.length === 0) return false;
+  let remaining = clause.text;
+  for (const h of hedges) {
+    remaining = remaining.replace(new RegExp(escapeRegExp(h.text), 'gi'), ' ');
+  }
+  return remaining.replace(/[\s.!?;,]+/g, '').length === 0;
+}
+
+function applyMixedLanguageUnclear(items) {
+  return items.map((item) => {
+    const copy = {
+      ...item,
+      status: 'unclear',
+      reason: 'Mixed language, please confirm',
+    };
+    delete copy.excluded;
+    delete copy.negationSpan;
+    return copy;
+  });
 }
 
 function applyUnclearReason(items, reason) {
@@ -211,82 +259,133 @@ function stripInternalMeta(item, id) {
 export function analyzeRequest(input) {
   const text = typeof input === 'string' ? input : '';
   const clauses = splitIntoClauses(text);
-  const commaGroups = groupCommaClauses(text, clauses);
+  const sentenceGroups = groupSentenceClauses(text, clauses);
   const rawItems = [];
   const unsorted = [];
+  let lastValueTopic = null;
 
-  for (const group of commaGroups) {
-    let activeHedges = [];
-    let activeNegation = null;
+  for (const sentenceClauses of sentenceGroups) {
+    const sentenceStart = sentenceClauses[0].start;
+    const sentenceEnd = sentenceClauses[sentenceClauses.length - 1].end;
+    const sentenceText = text.slice(sentenceStart, sentenceEnd);
+    const isMixedLanguageSentence = findMixedLanguageWords(sentenceText).length > 0;
 
-    for (const clause of group) {
-      const localHedges = findHedges(clause);
-      const effectiveHedges = localHedges.length > 0 ? localHedges : activeHedges;
-      const vagueItems = findVagueWords(clause);
-      const negationResult = findNegations(clause, effectiveHedges);
-      const negationItems = [...negationResult.items];
-      const excludedSpans = [...negationResult.excludedSpans];
-      let uncertainNegationScopeReason = null;
+    const commaGroups = groupCommaClauses(text, sentenceClauses);
 
-      if (negationResult.activeNegation) {
-        activeNegation = negationResult.activeNegation;
-      } else if (activeNegation && negationResult.items.length === 0) {
-        if (isPositiveClauseOpener(clause.text)) {
-          activeNegation = null;
-        } else if (isListContinuationClause(clause.text)) {
-          const cont = findNegationContinuations(
-            clause,
-            activeNegation,
-            effectiveHedges
+    for (const group of commaGroups) {
+      let activeHedges = [];
+      let activeNegation = null;
+
+      for (let idx = 0; idx < group.length; idx++) {
+        const clause = group[idx];
+        const hasNextInCommaGroup = idx < group.length - 1;
+        const localHedges = findHedges(clause);
+        const effectiveHedges = localHedges.length > 0 ? localHedges : activeHedges;
+        const vagueItems = findVagueWords(clause);
+        const negationResult = findNegations(clause, effectiveHedges);
+        const negationItems = [...negationResult.items];
+        const excludedSpans = [...negationResult.excludedSpans];
+        let uncertainNegationScopeReason = null;
+
+        if (negationResult.activeNegation) {
+          activeNegation = negationResult.activeNegation;
+        } else if (activeNegation && negationResult.items.length === 0) {
+          if (isPositiveClauseOpener(clause.text)) {
+            activeNegation = null;
+          } else if (isListContinuationClause(clause.text)) {
+            const cont = findNegationContinuations(
+              clause,
+              activeNegation,
+              effectiveHedges
+            );
+            negationItems.push(...cont.items);
+            excludedSpans.push(...cont.excludedSpans);
+          } else {
+            uncertainNegationScopeReason = `Unclear whether "${activeNegation.text}" applies here`;
+          }
+        }
+
+        const pageMatches = findPages(clause, excludedSpans);
+        const dateMatches = findDates(clause, excludedSpans);
+        const nonBudgetSpans = [
+          ...excludedSpans,
+          ...pageMatches.map((m) => ({ start: m.start, end: m.end })),
+          ...dateMatches.map((m) => ({ start: m.start, end: m.end })),
+        ];
+        let budgetMatches = findBudgets(clause, nonBudgetSpans);
+        let revisedPageMatches = [];
+
+        // "Actually make it X" inherits the previous value topic (pages / deadline / budget)
+        if (
+          hasRevisionCue(clause.text) &&
+          pageMatches.length === 0 &&
+          dateMatches.length === 0 &&
+          budgetMatches.length === 0
+        ) {
+          if (lastValueTopic === 'budget') {
+            budgetMatches = findBudgets(clause, nonBudgetSpans, {
+              allowPlainNumber: true,
+            });
+          } else if (lastValueTopic === 'pages') {
+            revisedPageMatches = findStandalonePageCount(clause, excludedSpans);
+          }
+        }
+
+        const allPageMatches = [...pageMatches, ...revisedPageMatches];
+        if (allPageMatches.some((p) => p.pageKind === 'count')) {
+          lastValueTopic = 'pages';
+        } else if (budgetMatches.length > 0) {
+          lastValueTopic = 'budget';
+        } else if (dateMatches.length > 0) {
+          lastValueTopic = 'deadline';
+        }
+
+        const fieldMatches = [
+          ...allPageMatches,
+          ...dateMatches,
+          ...budgetMatches,
+          ...findReferences(clause, excludedSpans),
+          ...findFeatures(clause, excludedSpans),
+          ...findContent(clause, excludedSpans),
+          ...findResponsibilities(clause, excludedSpans),
+          ...findHosting(clause, excludedSpans),
+          ...findDone(clause, excludedSpans),
+          ...findDesign(clause, excludedSpans),
+          ...findGoal(clause, excludedSpans),
+        ];
+
+        let processedFieldItems = applyHedges(fieldMatches, effectiveHedges);
+        if (uncertainNegationScopeReason) {
+          processedFieldItems = applyUnclearReason(
+            processedFieldItems,
+            uncertainNegationScopeReason
           );
-          negationItems.push(...cont.items);
-          excludedSpans.push(...cont.excludedSpans);
+        }
+
+        let clauseItems = [...vagueItems, ...negationItems, ...processedFieldItems];
+
+        if (isMixedLanguageSentence) {
+          clauseItems = applyMixedLanguageUnclear(clauseItems);
+        }
+
+        if (localHedges.length > 0) {
+          activeHedges = localHedges;
+        }
+
+        if (clauseItems.length === 0) {
+          // Only skip a standalone pure hedge clause (e.g. "If possible,") that modifies a following clause
+          const skipPureIntroHedge =
+            hasNextInCommaGroup && isPureHedgeClause(clause, localHedges);
+          if (!skipPureIntroHedge) {
+            unsorted.push({
+              text: clause.text,
+              start: clause.start,
+              end: clause.end,
+            });
+          }
         } else {
-          uncertainNegationScopeReason = `Unclear whether "${activeNegation.text}" applies here`;
+          rawItems.push(...clauseItems);
         }
-      }
-
-      const fieldMatches = [
-        ...findPages(clause, excludedSpans),
-        ...findDates(clause, excludedSpans),
-        ...findBudgets(clause, excludedSpans),
-        ...findFeatures(clause, excludedSpans),
-        ...findContent(clause, excludedSpans),
-        ...findResponsibilities(clause, excludedSpans),
-        ...findHosting(clause, excludedSpans),
-        ...findDone(clause, excludedSpans),
-        ...findDesign(clause, excludedSpans),
-        ...findGoal(clause, excludedSpans),
-      ];
-
-      let processedFieldItems = applyHedges(
-        fieldMatches,
-        effectiveHedges
-      );
-      if (uncertainNegationScopeReason) {
-        processedFieldItems = applyUnclearReason(
-          processedFieldItems,
-          uncertainNegationScopeReason
-        );
-      }
-
-      const clauseItems = [...vagueItems, ...negationItems, ...processedFieldItems];
-
-      if (localHedges.length > 0) {
-        activeHedges = localHedges;
-      }
-
-      if (clauseItems.length === 0) {
-        // Don't treat a standalone introductory hedge clause (e.g. "If possible,") as unsorted
-        if (localHedges.length === 0) {
-          unsorted.push({
-            text: clause.text,
-            start: clause.start,
-            end: clause.end,
-          });
-        }
-      } else {
-        rawItems.push(...clauseItems);
       }
     }
   }

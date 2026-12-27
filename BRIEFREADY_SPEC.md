@@ -64,7 +64,13 @@ Item: `{ id, field, status, value, quote, start, end, source, reason }`
    - Same day and month, with or without a year (e.g. `15 January` and `15/01/2027`), is **no conflict**.
 8. Different values for `pages`, `deadline` or `budget`: mark all of them `unclear` with reason `"Conflicting values"`.
 9. Phrases like `"I'll send photos"` produce both a `content` item and a `responsibilities` item.
-10. Clauses matching nothing (other than standalone introductory hedge clauses that apply across a comma) go to an `"unsorted"` list shown to the user.
+10. **Mixed-language guard:** Sentences containing `nahi`, `nathi`, `chahiye`, `hai`, `joiye`, or `joitu` mark every item in that sentence `unclear` with reason `"Mixed language, please confirm"`, never `confirmed` or excluded.
+11. **User-action features:** Clauses matching role + modal verb (`students/users/customers/admin/members/... can|should|must|...`) produce a `features` item (unclear if hedged).
+12. **Budgets without currency symbols:** Detect `10k`, `1 lakh`, `1 crore`, and plain numbers in budget context. Approximations (`around`, `about`, `approx`, `approximately`, `roughly`, `nearly`, `or so`) make them `unclear`.
+13. **Revision inheritance:** Revision cues (`actually`, `sorry`, `correction`, `instead`, `make it`) inherit the previous value topic (`pages`, `deadline`, or `budget`) so two different values conflict.
+14. **Event-relative deadlines:** Phrases like `"before exams"`, `"before Diwali"`, or `"by the conference"` produce an `unclear` `deadline` item.
+15. **Redesign, platforms, references, WhatsApp chat:** `"Redesign ..."` is `goal` (not a design requirement). `iOS` and `Android` are `features`. Capitalized reference comparisons (`"like Zomato"`, `"similar to Airbnb"`) are `unclear` `design` items. `"WhatsApp chat"` stays one `features` item.
+16. **Nothing silently dropped:** Every clause without an item goes to `"unsorted"` (only a standalone pure introductory hedge like `"If possible,"` modifying a following clause is omitted from `unsorted`).
 
 ## Questions
 
