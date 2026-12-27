@@ -1,50 +1,50 @@
 # BriefReady
 
-BriefReady helps freelancers turn a messy client message into a structured review, an editable brief, a deliverables checklist, and prioritised client questions — without ever presenting an assumption as a fact.
+**Team BriefReady** · Built by **Mansuri Suman** (`Sumaan0104`)
+
+BriefReady turns one pasted client request into a quote-cited review, an editable confirmed-only brief, a deliverables checklist, and prioritised client questions — **without ever presenting an assumption as a fact**.
 
 - **Live demo:** https://briefready-kappa-lilac.vercel.app
-- **Round 1 Plan:** [ROUND1_PLAN.md](./ROUND1_PLAN.md)
-- **Specification:** [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md)
+- **Round 1 Plan & Verified Results:** [ROUND1_PLAN.md](./ROUND1_PLAN.md)
+- **Technical Specification:** [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md)
 - **Disclosures (libraries, hosting, AI):** [DISCLOSURES.md](./DISCLOSURES.md)
 
 ## Problem
 
-Client requests rarely arrive complete. Freelancers often miss vague language (`modern`, `ASAP`, `fast website`), tentative scope (`maybe a blog later`, `if possible`), exclusions (`no online payment`), ambiguous dates (`05/06/2027`), or contradictions (`5 pages... actually 8 pages`), leading to scope creep and rework.
+Freelancers and small teams receive project requests via chat or email that frequently omit pages, features, content ownership, dates, budget, hosting, or definition of done. For example, `"Build a modern website quickly"` confirms only a `website` — silently guessing the rest leads to misaligned expectations and rework.
 
 ## How it works
 
 1. Paste one client message (or click **Try a sample**).
-2. BriefReady runs a pure JavaScript, deterministic rule engine in the browser — no backend, no AI API, no database, no browser storage, and no network requests after the page loads.
-3. View the original request with linked highlights beside three workspace views:
-   - **Review** — items grouped as Confirmed, Unclear, Missing, and Out of scope (plus Unsorted sentences when clauses do not match any rule). Clicking an item highlights and scrolls to its quote, and vice versa. Excluded items highlight their negating words too.
-   - **Brief** — built strictly from confirmed items. Every other field reads `"To be confirmed"`. Exclusions appear under **Out of scope** and never enter the **Deliverables checklist**. Every field and Out of scope can be edited inline (`Edited by you`), and you can copy the latest plain-text brief.
-   - **Questions** — prioritised client questions using fixed templates (top 7 shown, with a **Show all** toggle). Questions can be edited, removed, or answered inline via **Add client answer** (`In scope` or `Out of scope`, labelled `From client reply`, with **Undo**), and copied as plain text.
+2. BriefReady runs a pure JavaScript, deterministic rule engine in the browser — **no backend, no AI API, no database, no browser storage, and zero network requests after page load**.
+3. Work across linked views:
+   - **Request** — sticky original text with interactive highlighter marks (excluded items highlight their negating words seamlessly too).
+   - **Review** — items grouped as Confirmed, Unclear (plain reasons quoting the client), Missing (compact list), and Out of scope (plus Unsorted sentences when unmatched). Clicking any item scrolls to and highlights its exact quote, and vice versa.
+   - **Brief** — built strictly from confirmed items; every other field reads `"To be confirmed"`. Exclusions sit under **Out of scope** and never enter the **Deliverables checklist**. Every field is editable (`Edited by you`) and copyable as plain text.
+   - **Questions** — prioritised fixed-template questions (top 7 with **Show all**). Edit, remove, or record **Add client answer** (`In scope` / `Out of scope`, labelled `From client reply`, with **Undo**), then copy as plain text (with selectable fallback if clipboard fails).
 
-## Rules
+## Verified proof snapshot
 
-- **Clause splitting:** Splits at `.`, `!`, `?` (only before a space or end of string), `;`, `,` (except numeric separators like `15,000`), newlines, and whole-word `but`. Keeps exact character offsets and does not break abbreviations like `e.g.`, decimals, or domains.
-- **Whole-word matching:** Matches rules case-insensitively across `goal`, `pages`, `features`, `content`, `design`, `deadline`, `budget`, `responsibilities`, `hosting`, `done`, and `constraints`.
-- **Hedges:** Words like `maybe`, `might`, `possibly`, `not sure`, `if possible`, `or something`, `probably`, `could`, and `later` mark affected items `unclear`. `"later"` inside `"no later than"` is ignored as a hedge.
-- **Vague terms:** Words like `modern`, `simple`, `clean`, `nice`, `professional`, `quickly`, `soon`, `ASAP`, `user-friendly`, `cheap`, and `affordable` create an `unclear` item for that term only while leaving sibling facts untouched. `"fast website"` / `"fast loading"` creates an unclear performance constraint with its own question; other uses of `"fast"` create an unclear deadline.
-- **Negation:** `no`, `don't need`, `do not need`, `don't want`, `do not want`, and `without` create confirmed `constraints` exclusions (`Out of scope`). Exceptions: `"no later than"`, `"not only"`, conversational idioms (`"no problem"`, `"no worries"`), double negations (`"can't launch without X"`), and `"no rush"` (unclear deadline). Hedges override negation.
-- **Comma scope:** Commas do not cancel an active hedge or negation. List continuations inherit exclusions (`"We don't need login, payments or a blog"`), clear independent/positive clauses stop them (`"No login, we need a gallery"` / `"No login, the gallery is important"`), and uncertain scope is marked `unclear`, never `confirmed`.
-- **Dates & conflicts:** Named dates (`15 January`, `Jan 15`) and unambiguous numeric dates (`15/01/2027`, `2027-01-15`) are confirmed. Ambiguous numeric dates (`05/06/2027`) and relative dates (`Friday`, `next week`, `in 2 weeks`, `month end`) are unclear. Same day and month with or without a year is not a conflict. Different values for `pages`, `deadline`, or `budget` mark all of them `unclear` (`Conflicting values`).
-- **Invariants:** Every request-sourced non-missing item satisfies `input.slice(start, end) === quote` and `quote.includes(value)`. Missing items store `null` for `value`, `quote`, `start`, and `end`. Every field except `constraints` always has at least one item.
-- **Privacy & safety:** Client text is rendered strictly as plain text (never `dangerouslySetInnerHTML`). Fonts (`Source Serif 4` and `Public Sans`) are bundled locally via `@fontsource`.
+- **Exact example (`"Build a modern website quickly"`):** Confirmed: `goal="website"`. Unclear: `design="modern"`, `deadline="quickly"`. Remaining 7 fields Missing (`To be confirmed` in Brief). Checklist: `1` item. Questions: `9`.
+- **Sample request (bakery):** Confirmed: `5-page`, `site for my bakery`, `contact form`, `gallery`, `photos`, `I'll send photos`. Unclear: `modern`, `ASAP`, `blog`. Out of scope: `No online payment`. Missing: `budget`, `hosting`, `done`. Questions: `7` (page names asked first).
+- **Automated tests:** `npm test` → **`60 passed (60)`** (`vitest v5.1.2`), verifying all 4 data-model invariants (`input.slice(start, end) === quote`, `quote.includes(value)`, null missing fields, required field coverage), comma scope, double/trailing negations, unexplained-negation safety net, mixed-language guard, Indian budgets/ranges (`₹15,000`, `Rs. 20,000`, `10k`, `1 lakh`, `25k to 30k`), event dates, conflicts, and regression fixes.
+- **Security & quality:** `npm audit` → **`found 0 vulnerabilities`**. Static check of `src/` → **`0`** matches for `dangerouslySetInnerHTML`, `localStorage`, `sessionStorage`, `document.cookie`, `fetch(`, or external URLs. Verified on desktop (`1280×800`, sticky Request paper) and mobile (`360×780`, zero horizontal overflow, stable tabs).
+
+See [ROUND1_PLAN.md](./ROUND1_PLAN.md) for the full 5-scenario proof table and [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md) for all 21 engine rules.
 
 ## Limits
 
-- **English only:** Mostly non-English requests are blocked with a clear message.
-- **10,000-character limit:** Longer messages must be shortened before analysing.
-- **Rule-based parser:** Unusual phrasing may land in **Unsorted sentences** rather than being guessed.
-- **No persistence:** Refreshing the page clears the current request and edits (no cookies, `localStorage`, or backend). In-page confirmation guards against accidentally discarding edits with **New request**.
+- **English only** (mostly non-English scripts are blocked cleanly; code-mixed sentences with words like `nahi`/`chahiye`/`hai`/`nathi`/`joiye`/`joitu` mark items `unclear`).
+- **10,000-character limit** per pasted request.
+- **Deterministic rule-based parser:** unusual phrasing stays visible in **Unsorted sentences** rather than being guessed.
+- **No persistence:** refreshing clears edits (no cookies or `localStorage`). An in-page confirmation bar guards against accidental discard via **New request**.
 
-## Run steps
+## Run locally
 
 ```bash
 npm install
-npm run dev      # Start local dev server
-npm test         # Run Vitest unit & invariant tests
+npm run dev      # Local dev server (Vite)
+npm test         # Run 60 Vitest unit & invariant tests
 npm run build    # Production build into dist/
-npm run preview  # Preview the production build locally
+npm run preview  # Preview production build
 ```

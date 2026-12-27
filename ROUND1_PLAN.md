@@ -1,155 +1,136 @@
 # BriefReady — Round 1 Plan
 
-> **Honest status note:** This project already has a working implementation and live deployment on `2026-12-27` (commits `57c9a54` through `601869f`). Please confirm the official event build window under General Rules 1 & 4 before submitting. No interviews, surveys, or external statistics have been fabricated anywhere in this document.
-
-- **Live URL:** https://briefready-kappa-lilac.vercel.app
-- **Repository:** https://github.com/Sumaan0104/briefready *(switch to Public before Round 2 judging if required)*
-- **Specification:** [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md)
+- **Team Name:** Team BriefReady *(solo)*
+- **Participant:** Mansuri Suman (`Sumaan0104`)
+- **Live Demo:** https://briefready-kappa-lilac.vercel.app
+- **Repository:** https://github.com/Sumaan0104/briefready *(confirm Public visibility before Round 2 judging if required)*
+- **Technical Spec:** [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md)
 - **Disclosures:** [DISCLOSURES.md](./DISCLOSURES.md)
 
----
-
-## 1. Problem Definition & Evidence
-
-Freelancers and small teams typically receive project requests through informal chat apps (WhatsApp, Slack, DMs) or short emails. Those messages routinely omit critical scoping decisions:
-
-- Page count or exact page names
-- Required features vs optional wishes
-- Who provides copy, photos, logo, and assets
-- Concrete launch dates (instead of `"ASAP"`, `"quickly"`, `"next week"`, or `"before exams"`)
-- Budget or budget range (or conflicting figures across sentences)
-- Hosting, domain, and **Definition of done**
-
-For example, **`"Build a modern website quickly"`** confirms only that a `website` is requested. It does **not** specify pages, features, content ownership, what `"modern"` looks like, or what date `"quickly"` means. When builders—or AI tools—silently fill in those blanks, the client and builder start work with mismatched expectations, causing scope creep, missed deadlines, and unpaid rework.
-
-### Supporting Evidence (Desk Observation — Structured Request Scenarios)
-
-Rather than citing invented percentages or fake surveys, we performed structured desk analysis across realistic chat/email request patterns representing common freelance niches (bakery, dental clinic, coaching classes, hotel, NGO, photographer, shop redesign, mobile app). Key recurring failure modes observed:
-
-| Request Pattern Observed | Example Phrase | Risk if Assumed | How BriefReady Handles It |
-| --- | --- | --- | --- |
-| Vague design / urgency terms | `"modern"`, `"simple"`, `"ASAP"`, `"quickly"` | Builder guesses style or timeline | Flagged **Unclear** with exact quote; never enters confirmed brief |
-| Tentative / hedged scope | `"maybe a blog later"`, `"if possible, add online payment"`, `"would be nice if budget allows"` | Optional wish treated as promised deliverable | Marked **Unclear**; comma-scope preserves hedge reach |
-| Negations & double negations | `"No online payment"`, `"don't need login, payments or a blog"`, `"can't launch without WhatsApp chat"`, `"no broken links"` | Missed exclusion, or required feature wrongly excluded | Exclusions placed in **Out of scope** (never checklist); `"no broken links"` classified as **Definition of done**; unexplained negation safety net |
-| Conflicting instructions / values | `"5 pages. Actually make it 8."`, `"Budget is 40,000. Actually make it 50,000."`, `"Don't add login. Actually, add login"` | Builder commits to wrong number or feature | All conflicting items marked **Unclear** (`Conflicting values` / `Conflicting instructions`) and surfaced first in questions |
-| Relative, event, or ambiguous dates | `"next week"`, `"before exams"`, `"before Diwali"`, `"05/06/2027"` | DD/MM vs MM/DD confusion or missed event target | Marked **Unclear**; same day/month with or without year (`15 January` / `15/01/2027`) does not falsely conflict |
-| Regional budgets & shorthand | `"₹15,000"`, `"Rs. 20,000"`, `"around 10k"`, `"1 lakh"`, `"25k to 30k"` | Missing or split currency figures | Supported with range parsing; approximation words (`around`, `about`, `approx.`) mark **Unclear** |
-| Mixed-language snippets | `"Online booking nahi chahiye. Jaldi banana hai."` | Wrongly confirmed or excluded feature | Mixed-language words trigger **Unclear** (`"Mixed language, please confirm"`); unmatched parts stay visible in **Unsorted** |
-| Missing project essentials | No budget, hosting, or Definition of done | Late surprise costs or endless revisions | Explicitly listed as **Missing** and `To be confirmed` in the brief |
-
-### Optional Real-World Validation Guide *(Not yet conducted — fill in if run before submission)*
-
-> **Action for team:** Before Round 2/3, share BriefReady with 3–5 real freelancers or students who take client work and paste real anonymized notes below. Do **not** fabricate responses.
-
-Suggested 5-question interview / test script:
-1. Paste one real anonymized past client message into BriefReady. Did it catch the main unclear or missing points?
-2. Which item (if any) did it label wrongly or leave in **Unsorted**?
-3. Would you send the generated questions list to a client after quick edits? What would you change?
-4. Did separating **Out of scope** from the **Deliverables checklist** help prevent misunderstandings?
-5. What single improvement would make this part of your real intake workflow?
-
-`[Fill in real interview/survey notes here, or state "Desk analysis only in Round 1."]`
+> **Build-window & honesty note:** All commits in this repository were created on `2026-12-27` (`57c9a54` onward). Please verify compliance with the event's official build window (General Rules 1 & 4). No external surveys, interviews, or usage statistics were fabricated; all evidence below comes from **reproducible desk analysis and live verified tool outputs**.
 
 ---
 
-## 2. Target Users, Needs & Organisational Setting
+## 1. Problem Definition & Target Users
 
-| User Group | Setting | Core Need |
+Freelancers and small teams routinely receive project requests over WhatsApp, Slack, or short emails. Those messages often leave out **pages, features, content ownership, dates, budget, hosting, or definition of done**.
+
+When builders—or AI summarisers—silently guess those gaps, both sides start work expecting different outcomes. For example, **`"Build a modern website quickly"`** confirms only that a `website` is wanted; it leaves `"modern"`, `"quickly"`, pages, features, content, budget, responsibilities, hosting, and definition of done completely unsettled.
+
+### Who Uses BriefReady & When
+
+| User Group | Real-World Setting | Core Need |
 | --- | --- | --- |
-| **Solo freelancers** (web/app developers, designers, no-code builders) | Receive briefs directly via WhatsApp, email, or DMs before sending a quote | Quickly see what is confirmed vs risky, copy polite client questions, and lock down scope before quoting |
-| **Small agencies & dev teams (2–5 people)** | One member collects the request and hands off scope to designers/developers | Produce a clean, traceable brief linked directly to exact client quotes so nothing is assumed during handoff |
-| **Student builders / project teams** | Informal scope from non-technical stakeholders (NGOs, local shops, faculty) | Clear, plain-English checklist of what is in scope, out of scope, and still `To be confirmed` |
+| **Solo freelancers** (web/app developers, designers, no-code builders) | Informal chat/email requests before quoting | Separate confirmed scope from vague wording and send short, polite client questions before starting work |
+| **Small agencies & teams (2–5 people)** | Intake lead passing client message to designer/developer | Keep every requirement tied to the client's exact quote so nothing is assumed during handoff |
+| **Student builders / project teams** | Requests from local shops, NGOs, clinics, or coaching classes | Turn mixed or incomplete briefs into a clear in-scope checklist vs out-of-scope list |
 
 ---
 
-## 3. Proposed Solution & End-to-End Workflow
+## 2. Proposed Solution & End-to-End Workflow
 
-**Value proposition:** *Paste one messy client request. Get a quote-cited review, an editable confirmed-only brief, a deliverables checklist, and prioritised client questions — without ever presenting an assumption as a fact.*
+**Value proposition:** *Paste one messy client message. Receive a quote-cited review, an editable confirmed-only brief, a deliverables checklist, and prioritised client questions — without ever presenting an assumption as a fact.*
 
 ```mermaid
 flowchart LR
-  A["Paste client request\n(or Try a sample)"] --> B["Input guards\n(Empty / >10,000 chars / Non-English)"]
+  A["Paste request\n(or Try a sample)"] --> B["Input guards\n(Empty / >10k chars / Non-English)"]
   B --> C["Pure-JS rule engine\n(src/engine/*)"]
-  C --> D["Side-by-side markup\n(Request + Review)"]
-  D --> E["Editable Brief &\nDeliverables checklist\n(Confirmed only / TBC)"]
+  C --> D["Side-by-side view\n(Sticky Request + Review)"]
+  D --> E["Brief & Checklist\n(Confirmed only / TBC)"]
   D --> F["Prioritised Questions\n(Top 7 + Show all)"]
-  F --> G["Add client answer\n(In scope / Out of scope + Undo)"]
+  F --> G["Add client answer\n(In/Out of scope + Undo)"]
   G --> D
-  E --> H["Plain-text Copy brief\n(with fallback textarea)"]
-  F --> I["Plain-text Copy questions\n(with fallback textarea)"]
+  E --> H["Copy brief\n(Plain text + fallback)"]
+  F --> I["Copy questions\n(Plain text + fallback)"]
 ```
 
-### Key Differentiator (Originality of Approach)
+### Why This Approach Is Original
 
-Unlike generic AI summarisers that smoothly paraphrase and silently guess missing requirements, BriefReady is:
-1. **Deterministic & auditable:** Pure JavaScript rule engine — zero AI API calls, zero hallucinated deliverables, identical output for identical input.
-2. **Quote-locked by formal invariants:** Every request-sourced non-missing item satisfies `input.slice(start, end) === quote` and `quote.includes(value)`.
-3. **Conservative safety nets:** Hedges override negation, commas do not cancel hedges/negations, unexplained negations (`not`, `n't`, `no`, `never`, `without`) downgrade items to `unclear`, mixed-language sentences (`nahi`, `nathi`, `chahiye`, `hai`, `joiye`, `joitu`) never auto-confirm, and unmatched clauses appear in **Unsorted** instead of being dropped.
-4. **Editor-on-paper UX:** Built as a working document tool (desk `#E9ECEF`, paper `#FFFFFF`, ink `#16202A`, `Source Serif 4` + `Public Sans`, geometric shape + text status indicators), not a marketing landing page.
-
----
-
-## 4. Technical Plan & Architecture
-
-- **Frontend:** React 19 + Vite 6, JavaScript (ES modules), plain CSS with custom properties (`src/styles.css`).
-- **Fonts:** `@fontsource/source-serif-4` and `@fontsource/public-sans` bundled locally (zero external CDN calls after page load).
-- **Engine (`src/engine/` — zero React imports):**
-  - `split.js` — offset-preserving clause splitter (`e.g.`, `rs.`, decimals, domains, comma-formatted numbers).
-  - `lexicon.js` — fields, hedges, vague terms, negations, quality phrases, mixed-language words, question templates.
-  - `rules.js` — whole-word matchers for goals, pages (counts + comma-separated names + `<topic> page`), features (user actions, language versions, platforms, `WhatsApp chat`, `mobile-friendly`), content, responsibilities, hosting (`Hosting on Vercel`), done criteria (`no broken links`), dates (full / ambiguous / relative / event), budgets (currency, `10k`, `1 lakh`, ranges, approx), references (`like Zomato`), and performance constraints.
-  - `analyze.js` — sentence & comma-group orchestration, revision-topic inheritance (`Actually make it X`), conflict detection, mixed-language guard, unexplained-negation safety net, `isMostlyNonEnglish()`, `MAX_REQUEST_LENGTH`.
-  - `questions.js` — priority-ordered fixed templates (`conflicts` → `pages` → `features` → `constraints` → `deadline` → `content` → `done` → `responsibilities` → `design` → `budget` → `hosting`), top-7 cap, semantic keys.
-  - `brief.js` — deduplicated brief & checklist builders (`To be confirmed` for unresolved fields), immutable `applyUserEdit`, `applyOutOfScopeEdit` (preserving untouched source/spans), and `applyClientReply` (conflict resolution + edit preservation).
-- **Testing:** Vitest 5.1.2 (`tests/engine.test.js` — **60/60 tests passing** across invariants, spec tests A–E, comma scope, negation safety net, stress cases, and audit regressions).
-- **Integrations / Data sources / Storage:** None. Zero backend, zero database, zero AI API, zero analytics, zero cookies or `localStorage`/`sessionStorage`.
-- **Hosting & CI:** GitHub (`Sumaan0104/briefready`) connected to Vercel (`master` auto-deploy).
-
-### Responsible Design (Privacy, Security, Accessibility & Human Oversight)
-
-- **Privacy:** All analysis runs locally in the user's browser. Pasted client messages never leave the device and are cleared on refresh.
-- **Security:** Client text is rendered strictly as React text nodes (zero `dangerouslySetInnerHTML`, verified against XSS payloads `<img onerror>` / `<script>`). `npm audit` reports **0 vulnerabilities**.
-- **Accessibility:** Explicit form labels, skip-to-content link, `ArrowLeft`/`ArrowRight`/`Home`/`End` tablist navigation, visible `#1F4FD1` `:focus-visible` rings, status shown via **text + geometric shape + colour**, WCAG AA contrast, zero horizontal overflow at `360px` (`scrollbar-gutter: stable`).
-- **Human oversight:** Unresolved items never appear as confirmed deliverables. Users explicitly choose `In scope` or `Out of scope` when recording client answers, edits are tagged `Edited by you` (never silently overwritten), replies are tagged `From client reply` with **Undo**, and **New request** asks for in-page confirmation before discarding edits.
+1. **Deterministic, zero-hallucination engine:** Pure JavaScript rules — no AI API at runtime, no invented deliverables, identical output every time.
+2. **Formal quote invariants:** Every request-sourced non-missing item is tested against `input.slice(start, end) === quote` and `quote.includes(value)`.
+3. **Conservative safety nets:**
+   - Hedges override negation; commas never cancel active hedges or negations.
+   - Unexplained negative words (`not`, `n't`, `no`, `never`, `without`) downgrade items in that sentence to `unclear` rather than falsely confirming them.
+   - Code-mixed words (`nahi`, `nathi`, `chahiye`, `hai`, `joiye`, `joitu`) mark every item in that sentence `unclear` (`"Mixed language, please confirm"`).
+   - Unmatched clauses stay visible in **Unsorted sentences** rather than being silently dropped.
+4. **Editor-on-paper UX:** Works like a document review tool (desk `#E9ECEF`, paper `#FFFFFF`, ink `#16202A`, `Source Serif 4` + `Public Sans`, status shown by **text + geometric shape + colour**), not a marketing page.
 
 ---
 
-## 5. Development Plan, Scope & Role Allocation
+## 3. Verified Real-World Proof & Output Results
+
+Below are **exact outputs** reproduced directly from `src/engine/` (`analyzeRequest`, `buildBrief`, `buildChecklist`, `generateQuestions`) on 5 realistic client requests. *(No interviews/surveys claimed — this is reproducible scenario proof.)*
+
+| Scenario (Real-World Input) | Confirmed (enters Brief & Checklist) | Unclear (kept OUT of confirmed Brief) | Out of Scope | Missing (`To be confirmed`) | Unsorted | Checklist / Questions |
+| --- | --- | --- | --- | --- | --- | --- |
+| **1. Prompt example:** `"Build a modern website quickly"` | `goal="website"` | `design="modern"`, `deadline="quickly"` | — | `pages`, `features`, `content`, `budget`, `responsibilities`, `hosting`, `done` | — | `1` / `9` (Q1: *"Which pages do you need on the site?"*) |
+| **2. Bakery sample:** `"Need a modern 5-page site for my bakery ASAP. Include a contact form and gallery. I'll send photos. No online payment. Maybe a blog later."` | `pages="5-page"`, `goal="site for my bakery"`, `features="contact form"`, `features="gallery"`, `content="photos"`, `responsibilities="I'll send photos"` | `design="modern"`, `deadline="ASAP"`, `features="blog"` (`"Maybe", "later"`) | `"No online payment"` | `budget`, `hosting`, `done` | — | `6` / `7` (Q1: *"You mentioned \"5-page\". Which pages should be included?"*) |
+| **3. Coaching classes:** `"I need a website for my coaching classes. Students should see the timetable and pay fees online. Budget around 10k. Need it before exams."` | `goal="website for my coaching classes"`, `features="Students should see the timetable and pay fees online"` | `budget="around 10k"` (`"around"`), `deadline="before exams"` (relative deadline) | — | `pages`, `content`, `design`, `responsibilities`, `hosting`, `done` | — | `2` / `8` (Q1: *"Which pages do you need on the site?"*) |
+| **4. Mixed-language hotel:** `"I want a website for my hotel. Online booking nahi chahiye. Jaldi banana hai."` | `goal="website for my hotel"` | `features="booking"` (`"Mixed language, please confirm"`) | — | `pages`, `content`, `design`, `deadline`, `budget`, `responsibilities`, `hosting`, `done` | `"Jaldi banana hai."` | `1` / `9` (Q1: *"Which pages do you need on the site?"*) |
+| **5. Conflicting scope + range:** `"Don't add login. Actually, add login for admin only. Budget 25k to 30k."` | `budget="25k to 30k"` | `constraints="Don't add login"` (`Conflicting instructions`), `features="login"` (`Conflicting instructions`) | — | `goal`, `pages`, `content`, `design`, `deadline`, `responsibilities`, `hosting`, `done` | `"Actually"` | `1` / `9` (Q1: *"You mentioned conflicting details for out of scope (\"Don't add login\"). Which one should we follow?"*) |
+
+**What this proves:**
+- Vague adjectives (`modern`, `ASAP`, `quickly`), hedged features (`blog`), approximate budgets (`around 10k`), event deadlines (`before exams`), mixed-language clauses (`booking nahi chahiye`), and conflicting instructions (`Don't add login` vs `add login`) **never leak into the confirmed brief or checklist**.
+- Exclusions (`No online payment`) appear cleanly under **Out of scope** and never enter the deliverables checklist.
+- Unmatched text (`Jaldi banana hai.`, `Actually`) stays visible instead of being hidden.
+
+*(Real-world freelancer interviews are planned for Round 2 validation, not yet conducted.)*
+
+---
+
+## 4. Technical Plan & Verification Evidence
+
+### Architecture (`src/`)
+- **Pure JS engine (`src/engine/`, zero React imports):** `split.js`, `lexicon.js`, `rules.js`, `analyze.js`, `questions.js`, `brief.js`. Full rule list in [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md).
+- **UI components (`src/components/`):** `RequestInput.jsx`, `AnnotatedRequest.jsx`, `ReviewPanel.jsx`, `BriefPanel.jsx`, `QuestionsPanel.jsx`, `ClientAnswerForm.jsx`, `CopyControl.jsx`, `StatusMark.jsx`.
+- **Stack:** React `^19.0.0`, Vite `^6.2.0`, Vitest `^5.1.2`, plain CSS variables, locally bundled `@fontsource/public-sans` and `@fontsource/source-serif-4`.
+- **Integrations / backend / storage:** None. Zero API calls, zero databases, zero cookies/`localStorage`/`sessionStorage`, zero analytics.
+
+### Responsible Design
+- **Privacy:** Client messages are processed solely in memory in the browser and never transmitted or stored.
+- **Security:** Client text renders strictly as React text nodes (no `dangerouslySetInnerHTML`); verified against `<img src=x onerror=alert(1)>` and `<script>alert(1)</script>` payloads.
+- **Accessibility:** Explicit form labels, skip-to-content link, `ArrowLeft`/`ArrowRight`/`Home`/`End` tab navigation, visible `#1F4FD1` focus rings, text + geometric shape + colour status cues, AA contrast, zero overflow at `360px` (`scrollbar-gutter: stable`).
+- **Human oversight:** Edits carry `Edited by you` and survive client answers; client answers require choosing `In scope` or `Out of scope`, carry `From client reply`, and include **Undo**; **New request** asks for in-page confirmation before discarding edits.
+
+### Verified Engineering Results
+- **Unit & invariant tests (`npm test`):** `60 passed (60)` in `tests/engine.test.js` (`vitest v5.1.2`, `0` invariant failures).
+- **Production build (`npm run build`):** succeeds cleanly (`dist/index.html`, `dist/assets/index-k4Oy69Wd.js`, `dist/assets/index-Cq5kcRPi.css`, local `.woff`/`.woff2` fonts).
+- **Security audit (`npm audit` & `npm audit --omit=dev`):** `found 0 vulnerabilities` (after dedicated upgrade to `vitest@5.1.2` in commit `696d0a8`).
+- **Static safety scan of `src/`:** `0` occurrences of `dangerouslySetInnerHTML`, `localStorage`, `sessionStorage`, `document.cookie`, `fetch(`, or external `http(s)://` URLs.
+- **End-to-end QA (`1280×800` desktop & `360×780` mobile):** Verified sticky left `Request` paper (`y = 16px` on scroll), seamless joined highlight border on `"No online payment"`, preserved highlights after editing Out of scope, inline `Clear` & empty discard reset, single question numbering, and identical mobile tab geometry across all 4 tabs (`bodyWidth: 344.80px`, `tablist: 320.80px`).
+- **Known minor limitation observed during proof run:** On Scenario 5 above, the conflict question quotes `"Don't add login"` without yet pairing the second conflicting quote `"login"` inside the same single sentence (both items *do* appear under **Unclear** with `"Conflicting instructions"`).
+
+---
+
+## 5. Development Plan, Role Allocation & Expected Impact
+
+### Milestones (Actual Git History)
+| Phase | Scope | Commit |
+| --- | --- | --- |
+| Phase 1 | Pure JS engine, data-model invariants, spec, initial tests | `57c9a54` |
+| Phase 2 | Input screen, highlighted paper view, grouped review, `360px` tabs | `989d33b` |
+| Phase 3 | Editable brief/checklist, client answers + Undo, questions, copy fallback | `e6c0624` |
+| Phase 4 | Empty/>10k/non-English states, a11y pass, README, `vitest@5.1.2` upgrade | `a269628`, `696d0a8` |
+| Hardening | Mixed-language, Indian budgets/ranges, conflicts, trailing negation, safety net & E2E QA fixes | `1e41dc5`, `92338da`, `601869f` |
+
+### Role Allocation
+| Member | Team | Role & Verified Contributions |
+| --- | --- | --- |
+| **Mansuri Suman** (`Sumaan0104`) | Team BriefReady | Project Lead & Builder — defined requirements and specifications, designed stress-test cases, directed rule fixes and UX decisions, verified end-to-end behaviour across desktop and mobile, managed GitHub repository and Vercel deployment *(AI coding assistance disclosed in [DISCLOSURES.md](./DISCLOSURES.md))* |
 
 ### Scope Boundaries
+- **In scope:** Single pasted English request, quote-cited highlights, Confirmed/Unclear/Missing/Out of scope review, editable confirmed-only brief & checklist, prioritised client questions with Edit/Remove/Show all, manual client replies + Undo, plain-text copy with fallback, input guards, responsive `360px` layout.
+- **Out of scope:** Third-party email/chat integrations, accounts/cloud persistence, automated emails, runtime AI/LLM paraphrasing.
 
-- **In scope (MVP):** Single pasted English request, highlighted review, editable brief & checklist, Out of scope separation, prioritised client questions with Edit/Remove/Show all, manual client answers + Undo, plain-text copy with fallback, empty/>10,000-char/non-English input states, responsive `360px` layout.
-- **Out of scope (intentional):** Gmail/Slack/WhatsApp integrations, user accounts/cloud sync, automated client emailing, AI/LLM paraphrasing, multi-document workspaces.
-
-### Milestones & Progress
-
-| Phase | Deliverable | Status | Commit |
-| --- | --- | --- | --- |
-| Phase 1 | Pure JS engine, invariants, spec, initial tests | Complete | `57c9a54` |
-| Phase 2 | Input screen, sticky paper highlights, grouped review, `360px` tabs | Complete | `989d33b` |
-| Phase 3 | Editable brief & checklist, client answers + Undo, questions, plain-text copy | Complete | `e6c0624` |
-| Phase 4 | Empty/>10k/non-English states, a11y pass, README, Vitest 5.1.2 upgrade (`0` vulns) | Complete | `a269628`, `696d0a8` |
-| Hardening | Mixed-language, budgets/ranges, conflicts, trailing negation, safety net & E2E QA fixes (`60/60` tests) | Complete | `1e41dc5`, `92338da`, `601869f` |
-
-### Team & Role Allocation
-
-> **Action for team:** Replace the bracketed placeholder(s) below with exact participant name(s), roles, and personal contributions.
-
-| Name / Handle | Role | Contribution |
-| --- | --- | --- |
-| `[Fill in full name]` (`Sumaan0104`) | `[e.g. Solo Builder / Project Lead]` | Problem framing, specification & edge-case testing, engine rules & review, UI/UX verification, GitHub & Vercel deployment *(see [DISCLOSURES.md](./DISCLOSURES.md) for AI assistance)* |
+### Expected Impact
+- Prevents scope creep before quoting by surfacing vague wording, missing `Definition of done`, conflicts, and unstated budgets upfront.
+- Reduces back-and-forth messaging by turning gaps into a short, copy-ready list of up to 7 prioritised questions.
+- Safe for confidential/NDA client messages because processing is 100% local in the browser.
 
 ---
 
-## 6. Expected Impact
+## 6. Three Named Improvements (Tracked for Rounds 2 & 3)
 
-- **Fewer misaligned starts:** Ambiguous phrases (`modern`, `ASAP`, `around 10k`, `05/06/2027`) and missing decisions (`Definition of done`, hosting, budget) are caught *before* quoting or building.
-- **Faster client clarification:** Freelancers send a concise, quote-backed checklist of up to 7 prioritised questions instead of back-and-forth chats.
-- **Zero-trust privacy fit:** Clients' confidential requests stay strictly in-browser, safe for agencies and freelancers handling NDAs.
-
----
-
-## 7. Three Named Improvements (Tracked for Rounds 2 & 3)
-
-1. **Structured client-reply paste & suggested matching** — Allow pasting a client's follow-up reply message to propose matched answers next to open questions, still requiring explicit human confirmation (`In scope` / `Out of scope`) and supporting **Undo**.
-2. **Print / PDF-ready brief & checklist export** — Add a clean `@media print` document layout and one-click Save as PDF option alongside plain-text copy so freelancers can share a polished sign-off document with clients.
-3. **Expanded mixed-language (Hinglish/Gujlish) & project-type checklist templates** — Broaden non-English/code-mixed phrase detection (always keeping conservative `unclear` safety nets) and add optional missing-decision templates tailored to project types (e.g. e-commerce, coaching/booking, portfolio).
+1. **Both-sides conflict quoting + structured client-reply paste:** Show both conflicting quotes inside every conflict question (fixing the Scenario 5 gap noted above) and let users paste a client's follow-up reply to suggest answers mapped to open questions (still requiring manual `In scope` / `Out of scope` confirmation and **Undo**).
+2. **Print / PDF-ready brief & checklist export:** Add a clean `@media print` layout and one-click Save as PDF view alongside plain-text copy so freelancers can share a polished sign-off document directly with clients.
+3. **Expanded mixed-language (Hinglish/Gujlish) & project-type checklist templates:** Broaden code-mixed phrase handling (always preserving `unclear` safety nets) and offer optional missing-item templates tailored to common project types (e.g. e-commerce, coaching/booking, portfolio).
