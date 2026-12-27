@@ -8,6 +8,7 @@ import {
   FEATURE_TERMS,
   GOAL_TERMS,
   HEDGES,
+  HOSTING_ON_PATTERN,
   HOSTING_TERMS,
   LANGUAGE_VERSION_PATTERN,
   MIXED_LANGUAGE_WORDS,
@@ -16,10 +17,12 @@ import {
   NO_RUSH_PHRASE,
   NON_EXCLUSION_PHRASES,
   NUMBER_WORDS,
+  NUMERIC_PERFORMANCE_PATTERN,
   PAGE_NAME_TERMS,
   PAGE_SKIP_MODIFIERS,
   PERFORMANCE_FAST_PATTERNS,
   POSITIVE_CLAUSE_OPENERS,
+  QUALITY_NO_PHRASES,
   REFERENCE_PATTERN,
   RESPONSIBILITY_PATTERNS,
   REVISION_CUE_PATTERN,
@@ -342,6 +345,25 @@ export function findNegations(clause, hedges) {
     });
   }
 
+  // Handle quality checks like "no broken links" / "no bugs" / "no errors" as done criteria, not exclusions
+  for (const qPhrase of QUALITY_NO_PHRASES) {
+    for (const m of findWholeWordMatches(clause, `no ${qPhrase}`)) {
+      ignoreSpans.push({ start: m.start, end: m.end });
+      excludedSpans.push({ start: m.start, end: m.end });
+      explainedNegationSpans.push({ start: m.start, end: m.end });
+      items.push({
+        field: 'done',
+        status: 'confirmed',
+        value: m.text,
+        quote: m.text,
+        start: m.start,
+        end: m.end,
+        source: 'request',
+        reason: 'Quality criterion specified',
+      });
+    }
+  }
+
   const allNegations = [];
   for (const phrase of NEGATION_PHRASES) {
     for (const m of findWholeWordMatches(clause, phrase)) {
@@ -505,7 +527,8 @@ function guessFieldForText(text) {
   return null;
 }
 
-export function findPages(clause, excludedSpans = []) {
+export function findPages(clause, excludedSpans = [], options = {}) {
+  const allowStandalonePageNames = Boolean(options.allowStandalonePageNames);
   const items = [];
   const countRegex =
     /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(\s*-\s*|\s+)pages?\b/gi;
@@ -551,15 +574,25 @@ export function findPages(clause, excludedSpans = []) {
     });
   }
 
-  // Detect explicit page names when paired with "page"/"pages" or clear page context
+  // Detect explicit page names when paired with "page"/"pages" in this clause or comma-group
   const hasPageWord = /\bpages?\b/i.test(clause.text);
-  if (hasPageWord) {
+  if (hasPageWord || allowStandalonePageNames) {
     for (const term of PAGE_NAME_TERMS) {
       for (const m of findWholeWordMatches(clause, term)) {
         if (overlapsAny(m.start, m.end, excludedSpans)) continue;
         // Avoid treating "contact form" as a page name "contact"
         const after = clause.text.slice(m.end - clause.start);
         if (/^\s+form\b/i.test(after)) continue;
+        // Avoid treating preposition "about" (e.g. "not sure about payments") as an About page
+        if (term === 'about') {
+          const before = clause.text.slice(0, m.start - clause.start);
+          if (/\b(?:sure|unsure|talk|think|ask|tell|know|worried|excited|hear)\s+$/i.test(before)) {
+            continue;
+          }
+          if (/^\s+(?:payments?|login|pricing|budget|cost|this|that|it|the|my|our)\b/i.test(after)) {
+            continue;
+          }
+        }
         items.push({
           field: 'pages',
           status: 'confirmed',
@@ -1031,8 +1064,49 @@ export function findResponsibilities(clause, excludedSpans = []) {
   return items;
 }
 
+export function findPerformanceTargets(clause, excludedSpans = []) {
+  const items = [];
+  NUMERIC_PERFORMANCE_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = NUMERIC_PERFORMANCE_PATTERN.exec(clause.text)) !== null) {
+    const start = clause.start + match.index;
+    const end = start + match[0].length;
+    if (overlapsAny(start, end, excludedSpans)) continue;
+    items.push({
+      field: 'constraints',
+      status: 'confirmed',
+      value: match[0],
+      quote: match[0],
+      start,
+      end,
+      source: 'request',
+      reason: 'Performance target specified',
+      constraintKind: 'performance',
+    });
+  }
+  return items;
+}
+
 export function findHosting(clause, excludedSpans = []) {
-  return findTermMatches(clause, HOSTING_TERMS, excludedSpans).map((m) => ({
+  const phraseItems = [];
+  HOSTING_ON_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = HOSTING_ON_PATTERN.exec(clause.text)) !== null) {
+    const start = clause.start + match.index;
+    const end = start + match[0].length;
+    if (overlapsAny(start, end, excludedSpans)) continue;
+    phraseItems.push({
+      field: 'hosting',
+      status: 'confirmed',
+      value: match[0],
+      quote: match[0],
+      start,
+      end,
+      source: 'request',
+      reason: 'Hosting detail mentioned',
+    });
+  }
+  const termItems = findTermMatches(clause, HOSTING_TERMS, excludedSpans).map((m) => ({
     field: 'hosting',
     status: 'confirmed',
     value: m.text,
@@ -1042,6 +1116,7 @@ export function findHosting(clause, excludedSpans = []) {
     source: 'request',
     reason: 'Hosting detail mentioned',
   }));
+  return dedupeLongest([...phraseItems, ...termItems]);
 }
 
 export function findDone(clause, excludedSpans = []) {

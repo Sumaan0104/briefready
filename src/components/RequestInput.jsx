@@ -66,6 +66,15 @@ export function RequestInput({ value, onChange, onAnalyse, onTrySample }) {
           <button type="button" className="btn" onClick={onTrySample}>
             Try a sample
           </button>
+          {value.length > 0 && (
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => onChange('')}
+            >
+              Clear
+            </button>
+          )}
         </div>
         <span
           className={`char-count${isOverLimit ? ' char-count--error' : ''}`}

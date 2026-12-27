@@ -9,6 +9,7 @@ const ABBREVIATIONS = [
   'dr.',
   'prof.',
   'approx.',
+  'rs.',
 ];
 
 function isAbbreviationEnd(input, dotIndex) {

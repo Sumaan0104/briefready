@@ -8,6 +8,18 @@ export function getSourceLabel(source) {
   return null;
 }
 
+function dedupeByValue(items) {
+  const seen = new Set();
+  const unique = [];
+  for (const item of items) {
+    const key = String(item.value ?? '').trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    unique.push(item);
+  }
+  return unique;
+}
+
 /**
  * Build the brief from confirmed items only.
  * Every unconfirmed/missing field reads "To be confirmed".
@@ -17,9 +29,10 @@ export function buildBrief(items) {
   const safeItems = Array.isArray(items) ? items : [];
 
   const fields = REQUIRED_FIELDS.map((field) => {
-    const confirmed = safeItems.filter(
+    const confirmedRaw = safeItems.filter(
       (item) => item.field === field && item.status === 'confirmed'
     );
+    const confirmed = dedupeByValue(confirmedRaw);
 
     if (confirmed.length === 0) {
       return {
@@ -48,8 +61,10 @@ export function buildBrief(items) {
     };
   });
 
-  const outOfScope = safeItems.filter(
-    (item) => item.field === 'constraints' && item.status === 'confirmed' && item.excluded
+  const outOfScope = dedupeByValue(
+    safeItems.filter(
+      (item) => item.field === 'constraints' && item.status === 'confirmed' && item.excluded
+    )
   );
 
   return {
@@ -63,21 +78,25 @@ export function buildBrief(items) {
  */
 export function buildChecklist(items) {
   const safeItems = Array.isArray(items) ? items : [];
-  return safeItems
-    .filter(
-      (item) =>
-        item.status === 'confirmed' &&
-        item.field !== 'constraints' &&
-        !item.excluded
-    )
-    .map((item) => ({
+  const seen = new Set();
+  const list = [];
+  for (const item of safeItems) {
+    if (item.status !== 'confirmed' || item.field === 'constraints' || item.excluded) {
+      continue;
+    }
+    const key = `${item.field}:${String(item.value ?? '').trim().toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push({
       id: item.id,
       field: item.field,
       label: FIELD_LABELS[item.field],
       value: item.value,
       source: item.source,
       sourceLabel: getSourceLabel(item.source),
-    }));
+    });
+  }
+  return list;
 }
 
 /**
@@ -159,6 +178,12 @@ export function applyUserEdit(items, field, value, nextId = `edit-${Date.now()}`
  * Accepts newline- or comma-separated text entries and replaces excluded constraints items.
  */
 export function applyOutOfScopeEdit(items, rawText, idPrefix = `edit-oos-${Date.now()}`) {
+  const existingExcluded = items.filter(
+    (item) => item.field === 'constraints' && item.status === 'confirmed' && item.excluded
+  );
+  const existingByKey = new Map(
+    existingExcluded.map((item) => [item.value.trim().toLowerCase(), item])
+  );
   const kept = items.filter(
     (item) => !(item.field === 'constraints' && item.status === 'confirmed' && item.excluded)
   );
@@ -167,18 +192,24 @@ export function applyOutOfScopeEdit(items, rawText, idPrefix = `edit-oos-${Date.
     .map((line) => line.replace(/^[-*]\s*/, '').trim())
     .filter(Boolean);
 
-  const edited = entries.map((entry, idx) => ({
-    id: `${idPrefix}-${idx + 1}`,
-    field: 'constraints',
-    status: 'confirmed',
-    value: entry,
-    quote: null,
-    start: null,
-    end: null,
-    source: 'user-edit',
-    reason: 'Edited by you',
-    excluded: true,
-  }));
+  const edited = entries.map((entry, idx) => {
+    const existing = existingByKey.get(entry.toLowerCase());
+    if (existing) {
+      return existing;
+    }
+    return {
+      id: `${idPrefix}-${idx + 1}`,
+      field: 'constraints',
+      status: 'confirmed',
+      value: entry,
+      quote: null,
+      start: null,
+      end: null,
+      source: 'user-edit',
+      reason: 'Edited by you',
+      excluded: true,
+    };
+  });
 
   return [...kept, ...edited];
 }

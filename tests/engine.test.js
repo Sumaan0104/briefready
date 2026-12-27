@@ -1091,3 +1091,99 @@ describe('Second stress test and negation/conflict/range rules', () => {
     expect(c2.every((i) => i.status === 'unclear')).toBe(true);
   });
 });
+
+describe('End-to-end audit regression fixes', () => {
+  it('does not split on Rs. and detects Rs. budgets (including with approx words)', () => {
+    const clauses = splitIntoClauses('Budget is around Rs. 20,000. Launch next week.');
+    expect(clauses.map((c) => c.text)).toEqual([
+      'Budget is around Rs. 20,000.',
+      'Launch next week.',
+    ]);
+
+    const res = analyzeRequest('Budget is around Rs. 20,000.');
+    assertInvariants(res);
+    const budget = res.items.find((i) => i.field === 'budget');
+    expect(budget).toBeDefined();
+    expect(budget.status).toBe('unclear');
+    expect(budget.quote).toBe('around Rs. 20,000');
+  });
+
+  it('extracts all comma-separated page names within a page-list comma-group', () => {
+    const res1 = analyzeRequest('Pages: Home, Services, About, Contact.');
+    assertInvariants(res1);
+    const names1 = res1.items
+      .filter((i) => i.field === 'pages' && i.pageKind === 'name')
+      .map((i) => i.quote.toLowerCase());
+    expect(names1).toEqual(['home', 'services', 'about', 'contact']);
+    expect(res1.unsorted).toHaveLength(0);
+
+    const res2 = analyzeRequest('Need 3 pages: Home, About and Contact.');
+    assertInvariants(res2);
+    const names2 = res2.items
+      .filter((i) => i.field === 'pages' && i.pageKind === 'name')
+      .map((i) => i.quote.toLowerCase());
+    expect(names2).toEqual(['home', 'about', 'contact']);
+  });
+
+  it('treats "no broken links" as a done quality criterion, not an out-of-scope exclusion', () => {
+    const res = analyzeRequest('Make sure there are no broken links.');
+    assertInvariants(res);
+    expect(res.items.some((i) => i.excluded)).toBe(false);
+    expect(
+      res.items.some((i) => i.field === 'done' && i.status === 'confirmed' && i.quote === 'no broken links')
+    ).toBe(true);
+  });
+
+  it('deduplicates repeated confirmed items in brief and checklist', () => {
+    const res = analyzeRequest(
+      'Need a contact form and gallery. Please make sure the contact form works well.'
+    );
+    assertInvariants(res);
+    const brief = buildBrief(res.items);
+    const checklist = buildChecklist(res.items);
+    const features = brief.fields.find((f) => f.field === 'features');
+    expect(features.text).toBe('contact form, gallery');
+    expect(
+      checklist.filter((c) => c.value.toLowerCase() === 'contact form')
+    ).toHaveLength(1);
+  });
+
+  it('detects mobile-friendly, numeric load targets, and keeps "Hosting on Vercel" together', async () => {
+    const { applyOutOfScopeEdit } = await import('../src/engine/brief.js');
+
+    const res = analyzeRequest(
+      'Please keep it mobile-friendly. Load time under 1.5 seconds. Hosting on Vercel.'
+    );
+    assertInvariants(res);
+    expect(
+      res.items.some((i) => i.field === 'features' && i.status === 'confirmed' && i.quote === 'mobile-friendly')
+    ).toBe(true);
+    expect(
+      res.items.some((i) => i.field === 'constraints' && i.status === 'confirmed' && i.quote === 'Load time under 1.5 seconds')
+    ).toBe(true);
+    const hosting = res.items.filter((i) => i.field === 'hosting' && i.status === 'confirmed');
+    expect(hosting).toHaveLength(1);
+    expect(hosting[0].quote).toBe('Hosting on Vercel');
+
+    // Editing Out of scope preserves untouched original item source/spans
+    const sample = analyzeRequest('No online payment.');
+    const edited = applyOutOfScopeEdit(sample.items, 'online payment\nmobile app', 'edit-oos');
+    const orig = edited.find((i) => i.value === 'online payment');
+    const added = edited.find((i) => i.value === 'mobile app');
+    expect(orig.source).toBe('request');
+    expect(orig.start).not.toBeNull();
+    expect(added.source).toBe('user-edit');
+  });
+
+  it('does not emit duplicate features:blog for "blog pages" and keeps "home" page', () => {
+    const res = analyzeRequest('Rebuild example.com (e.g. home, pricing and blog pages) by 30/09/2027.');
+    assertInvariants(res);
+    const pages = res.items
+      .filter((i) => i.field === 'pages' && i.pageKind === 'name')
+      .map((i) => i.quote.toLowerCase());
+    expect(pages).toEqual(['home', 'pricing', 'blog pages']);
+    expect(
+      res.items.some((i) => i.field === 'features' && i.value?.toLowerCase() === 'blog')
+    ).toBe(false);
+  });
+});

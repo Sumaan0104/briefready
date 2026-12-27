@@ -30,6 +30,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   margin: 0;
@@ -499,6 +503,9 @@ body {
 .request-sticky {
   position: sticky;
   top: 16px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  min-width: 0;
 }
 
 .annotated-body {
@@ -543,8 +550,32 @@ body {
 }
 
 .mark--active {
-  outline: 2px solid var(--action);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow:
+    0 -2px 0 0 var(--action),
+    0 2px 0 0 var(--action),
+    -2px 0 0 0 var(--action),
+    2px 0 0 0 var(--action);
+}
+
+.mark--join-left {
+  box-shadow:
+    0 -2px 0 0 var(--action),
+    0 2px 0 0 var(--action),
+    2px 0 0 0 var(--action);
+}
+
+.mark--join-right {
+  box-shadow:
+    0 -2px 0 0 var(--action),
+    0 2px 0 0 var(--action),
+    -2px 0 0 0 var(--action);
+}
+
+.mark--join-left.mark--join-right {
+  box-shadow:
+    0 -2px 0 0 var(--action),
+    0 2px 0 0 var(--action);
 }
 
 .mark--confirmed.mark--active {
@@ -1130,6 +1161,8 @@ body {
 
   .request-sticky {
     position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 
   .pane-hidden-mobile {

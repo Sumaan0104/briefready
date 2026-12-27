@@ -244,6 +244,27 @@ export const REFERENCE_PATTERN =
 export const REVISION_CUE_PATTERN =
   /\b(?:actually|sorry|correction|instead|make\s+it|change\s+(?:it\s+)?to|update\s+(?:it\s+)?to)\b/i;
 
+export const QUALITY_NO_PHRASES = [
+  'broken links',
+  'broken link',
+  'dead links',
+  'dead link',
+  'console errors',
+  'console error',
+  'errors',
+  'error',
+  'bugs',
+  'bug',
+  'typos',
+  'typo',
+];
+
+export const NUMERIC_PERFORMANCE_PATTERN =
+  /\b(?:load(?:ing)?\s+time|page\s+load|response\s+time|loads?)\s+(?:under|below|within|less\s+than|<)\s+\d+(?:\.\d+)?\s*(?:ms|milliseconds?|s|secs?|seconds?)\b/gi;
+
+export const HOSTING_ON_PATTERN =
+  /\bhosting\s+(?:on|with|via|at)\s+[A-Za-z][A-Za-z0-9._-]*(?:\s+cloud|\s+pages)?\b/gi;
+
 export const FEATURE_TERMS = [
   'whatsapp chat',
   'whatsapp integration',
@@ -289,6 +310,8 @@ export const FEATURE_TERMS = [
   'integration',
   'integrations',
   'multilingual',
+  'mobile-friendly',
+  'mobile friendly',
   'responsive',
   'android',
   'ios',

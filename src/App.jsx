@@ -63,7 +63,8 @@ export default function App() {
 
   const undoableReplyIds = useMemo(() => new Set(Object.keys(undoMap)), [undoMap]);
 
-  const resetAll = () => {
+  const resetAll = (clearDraft = false) => {
+    if (clearDraft) setDraft('');
     setAnalysis(null);
     setItems([]);
     setSelectedId(null);
@@ -106,7 +107,7 @@ export default function App() {
     if (hasEdits) {
       setConfirmDiscard(true);
     } else {
-      resetAll();
+      resetAll(true);
     }
   };
 
@@ -177,6 +178,24 @@ export default function App() {
     });
   };
 
+  // Preserve original request highlights even after manual edits or out-of-scope client replies
+  const highlightItems = useMemo(() => {
+    if (!analysis) return [];
+    const currentById = new Map(items.map((i) => [i.id, i]));
+    return analysis.items
+      .filter(
+        (orig) =>
+          orig.source === 'request' &&
+          orig.status !== 'missing' &&
+          typeof orig.start === 'number' &&
+          typeof orig.end === 'number'
+      )
+      .map((orig) => {
+        const current = currentById.get(orig.id);
+        return current || orig;
+      });
+  }, [analysis, items]);
+
   const switchRightTab = (tab) => {
     setRightTab(tab);
     setMobileTab(tab);
@@ -220,7 +239,7 @@ export default function App() {
               You have edits or client answers. Starting a new request will discard them.
             </p>
             <div className="confirm-actions">
-              <button type="button" className="btn btn-danger btn-sm" onClick={resetAll}>
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => resetAll(true)}>
                 Discard and start new
               </button>
               <button
@@ -267,10 +286,14 @@ export default function App() {
             </div>
 
             <div className="review-grid">
-              <div className={mobileTab !== 'request' ? 'pane-hidden-mobile' : undefined}>
+              <div
+                className={`request-sticky${
+                  mobileTab !== 'request' ? ' pane-hidden-mobile' : ''
+                }`}
+              >
                 <AnnotatedRequest
                   input={analysis.input}
-                  items={items}
+                  items={highlightItems}
                   selectedId={selectedId}
                   onSelect={handleSelectFromHighlight}
                 />

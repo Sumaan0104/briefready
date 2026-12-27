@@ -14,6 +14,7 @@ import {
   findNegationContinuations,
   findNegations,
   findPages,
+  findPerformanceTargets,
   findReferences,
   findResponsibilities,
   findStandalonePageCount,
@@ -344,6 +345,7 @@ export function analyzeRequest(input) {
     for (const group of commaGroups) {
       let activeHedges = [];
       let activeNegation = null;
+      const groupHasPageWord = group.some((c) => /\bpages?\b/i.test(c.text));
 
       for (let idx = 0; idx < group.length; idx++) {
         const clause = group[idx];
@@ -375,12 +377,20 @@ export function analyzeRequest(input) {
           }
         }
 
-        const pageMatches = findPages(clause, excludedSpans);
+        const pageMatches = findPages(clause, excludedSpans, {
+          allowStandalonePageNames: groupHasPageWord,
+        });
         const dateMatches = findDates(clause, excludedSpans);
         const nonBudgetSpans = [
           ...excludedSpans,
           ...pageMatches.map((m) => ({ start: m.start, end: m.end })),
           ...dateMatches.map((m) => ({ start: m.start, end: m.end })),
+        ];
+        const nonFeatureSpans = [
+          ...excludedSpans,
+          ...pageMatches
+            .filter((m) => m.pageKind === 'name')
+            .map((m) => ({ start: m.start, end: m.end })),
         ];
         let budgetMatches = findBudgets(clause, nonBudgetSpans);
         let revisedPageMatches = [];
@@ -415,7 +425,8 @@ export function analyzeRequest(input) {
           ...dateMatches,
           ...budgetMatches,
           ...findReferences(clause, excludedSpans),
-          ...findFeatures(clause, excludedSpans),
+          ...findPerformanceTargets(clause, excludedSpans),
+          ...findFeatures(clause, nonFeatureSpans),
           ...findContent(clause, excludedSpans),
           ...findResponsibilities(clause, excludedSpans),
           ...findHosting(clause, excludedSpans),

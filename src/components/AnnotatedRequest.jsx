@@ -102,7 +102,7 @@ export function AnnotatedRequest({ input, items, selectedId, onSelect }) {
   };
 
   return (
-    <section className="paper-sheet request-sticky" aria-label="Original request">
+    <section className="paper-sheet" aria-label="Original request">
       <div
         className={`sheet-header${!hasHighlights ? ' sheet-header--hide-mobile' : ''}`}
       >
@@ -144,7 +144,18 @@ export function AnnotatedRequest({ input, items, selectedId, onSelect }) {
           );
 
           const classNames = ['mark', `mark--${variant}`];
-          if (isActive) classNames.push('mark--active');
+          if (isActive) {
+            classNames.push('mark--active');
+            // Join adjacent active segments belonging to the same item to avoid a double seam
+            const prevSeg = segments[idx - 1];
+            const nextSeg = segments[idx + 1];
+            if (prevSeg?.directItems.some((i) => i.id === primary.id)) {
+              classNames.push('mark--join-left');
+            }
+            if (nextSeg?.directItems.some((i) => i.id === primary.id)) {
+              classNames.push('mark--join-right');
+            }
+          }
           if (isNegatorForSelected) classNames.push('mark--negator-active');
 
           const ariaLabel = `${FIELD_LABELS[primary.field] || primary.field}: ${seg.text}`;

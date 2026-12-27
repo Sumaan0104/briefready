@@ -48,13 +48,6 @@ export function BriefPanel({
     cancelEdit();
   };
 
-  const hasOutOfScopeUserEdit = brief.outOfScope.some(
-    (i) => i.source === 'user-edit'
-  );
-  const hasOutOfScopeClientReply = brief.outOfScope.some(
-    (i) => i.source === 'client-reply'
-  );
-
   return (
     <div className="panel-body">
       <div className="panel-toolbar">
@@ -156,11 +149,6 @@ export function BriefPanel({
         <div className="section-header">
           <div className="section-title-group">
             <h3 className="section-title">Out of scope</h3>
-            {hasOutOfScopeUserEdit ? (
-              <span className="source-tag source-tag--edit">Edited by you</span>
-            ) : hasOutOfScopeClientReply ? (
-              <span className="source-tag source-tag--reply">From client reply</span>
-            ) : null}
           </div>
           {editingField !== 'constraints' && (
             <button
@@ -265,7 +253,8 @@ export function BriefPanel({
                         isChecked ? ' checklist-text--done' : ''
                       }`}
                     >
-                      <strong>{entry.label}:</strong> {entry.value}
+                      <strong>{`${entry.label}: `}</strong>
+                      {entry.value}
                     </span>
                   </label>
                 </li>
