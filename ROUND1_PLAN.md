@@ -3,7 +3,7 @@
 - **Team Name:** Team BriefReady *(solo)*
 - **Participant:** Mansuri Suman (`Sumaan0104`)
 - **Live Demo:** https://briefready-kappa-lilac.vercel.app
-- **Repository:** https://github.com/Sumaan0104/briefready *(confirm Public visibility before Round 2 judging if required)*
+- **Repository:** https://github.com/Sumaan0104/briefready *(Public)*
 - **Technical Spec:** [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md)
 - **Disclosures:** [DISCLOSURES.md](./DISCLOSURES.md)
 
@@ -67,7 +67,7 @@ Below are **exact outputs** reproduced directly from `src/engine/` (`analyzeRequ
 | **2. Bakery sample:** `"Need a modern 5-page site for my bakery ASAP. Include a contact form and gallery. I'll send photos. No online payment. Maybe a blog later."` | `pages="5-page"`, `goal="site for my bakery"`, `features="contact form"`, `features="gallery"`, `content="photos"`, `responsibilities="I'll send photos"` | `design="modern"`, `deadline="ASAP"`, `features="blog"` (`"Maybe", "later"`) | `"No online payment"` | `budget`, `hosting`, `done` | — | `6` / `7` (Q1: *"You mentioned \"5-page\". Which pages should be included?"*) |
 | **3. Coaching classes:** `"I need a website for my coaching classes. Students should see the timetable and pay fees online. Budget around 10k. Need it before exams."` | `goal="website for my coaching classes"`, `features="Students should see the timetable and pay fees online"` | `budget="around 10k"` (`"around"`), `deadline="before exams"` (relative deadline) | — | `pages`, `content`, `design`, `responsibilities`, `hosting`, `done` | — | `2` / `8` (Q1: *"Which pages do you need on the site?"*) |
 | **4. Mixed-language hotel:** `"I want a website for my hotel. Online booking nahi chahiye. Jaldi banana hai."` | `goal="website for my hotel"` | `features="booking"` (`"Mixed language, please confirm"`) | — | `pages`, `content`, `design`, `deadline`, `budget`, `responsibilities`, `hosting`, `done` | `"Jaldi banana hai."` | `1` / `9` (Q1: *"Which pages do you need on the site?"*) |
-| **5. Conflicting scope + range:** `"Don't add login. Actually, add login for admin only. Budget 25k to 30k."` | `budget="25k to 30k"` | `constraints="Don't add login"` (`Conflicting instructions`), `features="login"` (`Conflicting instructions`) | — | `goal`, `pages`, `content`, `design`, `deadline`, `responsibilities`, `hosting`, `done` | `"Actually"` | `1` / `9` (Q1: *"You mentioned conflicting details for out of scope (\"Don't add login\"). Which one should we follow?"*) |
+| **5. Conflicting scope + range:** `"Don't add login. Actually, add login for admin only. Budget 25k to 30k."` | `budget="25k to 30k"` | `constraints="Don't add login"` (`Conflicting instructions`), `features="login"` (`Conflicting instructions`) | — | `goal`, `pages`, `content`, `design`, `deadline`, `responsibilities`, `hosting`, `done` | `"Actually"` | `1` / `8` (Q1: *"You mentioned conflicting details for features (\"Don't add login\" vs \"login\"). Which one should we follow?"*) |
 
 **What this proves:**
 - Vague adjectives (`modern`, `ASAP`, `quickly`), hedged features (`blog`), approximate budgets (`around 10k`), event deadlines (`before exams`), mixed-language clauses (`booking nahi chahiye`), and conflicting instructions (`Don't add login` vs `add login`) **never leak into the confirmed brief or checklist**.
@@ -97,8 +97,7 @@ Below are **exact outputs** reproduced directly from `src/engine/` (`analyzeRequ
 - **Production build (`npm run build`):** succeeds cleanly (`dist/index.html`, `dist/assets/index-k4Oy69Wd.js`, `dist/assets/index-Cq5kcRPi.css`, local `.woff`/`.woff2` fonts).
 - **Security audit (`npm audit` & `npm audit --omit=dev`):** `found 0 vulnerabilities` (after dedicated upgrade to `vitest@5.1.2` in commit `696d0a8`).
 - **Static safety scan of `src/`:** `0` occurrences of `dangerouslySetInnerHTML`, `localStorage`, `sessionStorage`, `document.cookie`, `fetch(`, or external `http(s)://` URLs.
-- **End-to-end QA (`1280×800` desktop & `360×780` mobile):** Verified sticky left `Request` paper (`y = 16px` on scroll), seamless joined highlight border on `"No online payment"`, preserved highlights after editing Out of scope, inline `Clear` & empty discard reset, single question numbering, and identical mobile tab geometry across all 4 tabs (`bodyWidth: 344.80px`, `tablist: 320.80px`).
-- **Known minor limitation observed during proof run:** On Scenario 5 above, the conflict question quotes `"Don't add login"` without yet pairing the second conflicting quote `"login"` inside the same single sentence (both items *do* appear under **Unclear** with `"Conflicting instructions"`).
+- **End-to-end live QA (`1280×800` desktop & `360×780` mobile on Vercel):** Verified `200 OK`, zero console errors, zero external requests, sticky left `Request` paper (`y = 16px` on scroll), seamless joined highlight border on `"No online payment"`, preserved highlights after editing Out of scope, inline `Clear` & empty discard reset, single question numbering, XSS safety, and identical mobile tab geometry across all 4 tabs (`bodyWidth: 344.80px`, `tablist: 320.80px`).
 
 ---
 
@@ -131,6 +130,6 @@ Below are **exact outputs** reproduced directly from `src/engine/` (`analyzeRequ
 
 ## 6. Three Named Improvements (Tracked for Rounds 2 & 3)
 
-1. **Both-sides conflict quoting + structured client-reply paste:** Show both conflicting quotes inside every conflict question (fixing the Scenario 5 gap noted above) and let users paste a client's follow-up reply to suggest answers mapped to open questions (still requiring manual `In scope` / `Out of scope` confirmation and **Undo**).
+1. **Structured client-reply paste & suggested matching:** Let users paste a client's follow-up reply to suggest answers mapped to open questions (still requiring manual `In scope` / `Out of scope` confirmation and **Undo**).
 2. **Print / PDF-ready brief & checklist export:** Add a clean `@media print` layout and one-click Save as PDF view alongside plain-text copy so freelancers can share a polished sign-off document directly with clients.
 3. **Expanded mixed-language (Hinglish/Gujlish) & project-type checklist templates:** Broaden code-mixed phrase handling (always preserving `unclear` safety nets) and offer optional missing-item templates tailored to common project types (e.g. e-commerce, coaching/booking, portfolio).

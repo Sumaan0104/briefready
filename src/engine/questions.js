@@ -21,23 +21,31 @@ export function generateQuestions(items) {
     });
   };
 
-  // 1. Conflicts first
-  const conflictByField = new Map();
+  // 1. Conflicts first (group feature exclusion/inclusion conflicts together via conflictGroupId)
+  const conflictGroups = new Map();
   for (const item of safeItems) {
-    if (item.conflict || item.reason === 'Conflicting values') {
-      if (!conflictByField.has(item.field)) conflictByField.set(item.field, []);
-      conflictByField.get(item.field).push(item);
+    if (
+      item.conflict ||
+      item.reason === 'Conflicting values' ||
+      item.reason === 'Conflicting instructions'
+    ) {
+      const groupKey = item.conflictGroupId || `field:${item.field}`;
+      if (!conflictGroups.has(groupKey)) conflictGroups.set(groupKey, []);
+      conflictGroups.get(groupKey).push(item);
     }
   }
-  for (const [field, group] of conflictByField.entries()) {
-    const label = FIELD_LABELS[field] || field;
+  for (const [groupKey, group] of conflictGroups.entries()) {
+    const primaryField = groupKey.startsWith('feature-conflict:')
+      ? 'features'
+      : group[0].field;
+    const label = FIELD_LABELS[primaryField] || primaryField;
     const quotes = group
       .map((i) => `"${i.quote || i.value}"`)
       .join(' vs ');
     pushQuestion(
-      `conflict:${field}`,
+      `conflict:${groupKey}`,
       'conflicts',
-      field,
+      primaryField,
       QUESTION_TEMPLATES.conflict(label, quotes),
       group.map((i) => i.id),
       group.map((i) => i.quote || i.value).join(' / ')
@@ -53,10 +61,14 @@ export function generateQuestions(items) {
       (item) =>
         item.status === 'unclear' &&
         !item.conflict &&
-        item.reason !== 'Conflicting values'
+        item.reason !== 'Conflicting values' &&
+        item.reason !== 'Conflicting instructions'
     );
     const missingItems = fieldItems.filter((item) => item.status === 'missing');
     const hasConfirmed = fieldItems.some((item) => item.status === 'confirmed');
+    const hasFieldConflict = [...conflictGroups.values()].some((group) =>
+      group.some((i) => i.field === category)
+    );
     const template = QUESTION_TEMPLATES[category];
     if (!template) continue;
 
@@ -67,8 +79,7 @@ export function generateQuestions(items) {
       const hasClientReplyOrEdit = fieldItems.some(
         (i) => (i.source === 'client-reply' || i.source === 'user-edit') && i.status === 'confirmed'
       );
-      const hasConflict = conflictByField.has('pages');
-      if (hasCount && !hasNames && !hasConflict && !hasClientReplyOrEdit) {
+      if (hasCount && !hasNames && !hasFieldConflict && !hasClientReplyOrEdit) {
         const countItem = fieldItems.find((i) => i.pageKind === 'count');
         pushQuestion(
           `pages:count-names:${countItem.id}`,
@@ -95,7 +106,7 @@ export function generateQuestions(items) {
     if (
       missingItems.length > 0 &&
       nonConflictUnclear.length === 0 &&
-      !conflictByField.has(category) &&
+      !hasFieldConflict &&
       !hasConfirmed
     ) {
       pushQuestion(

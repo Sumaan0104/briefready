@@ -239,22 +239,39 @@ export function applyClientReply(items, field, value, optionsOrNextId = `reply-$
         : []
   );
 
+  const targetGroupIds = new Set(
+    items
+      .filter((item) => targetIds.has(item.id) && item.conflictGroupId)
+      .map((item) => item.conflictGroupId)
+  );
+
   const targetHasConflict =
     items.some(
       (item) =>
         item.field === field &&
-        (item.conflict || item.reason === 'Conflicting values') &&
+        (item.conflict ||
+          item.reason === 'Conflicting values' ||
+          item.reason === 'Conflicting instructions') &&
         (targetIds.size === 0 || targetIds.has(item.id))
     );
 
   // Remove resolved unclear/missing/conflicting items (NEVER remove user edits!)
   const kept = items.filter((item) => {
     if (item.source === 'user-edit') return true;
+    // Remove paired conflicting item across constraints <-> features when answering one conflict question
+    if (item.conflictGroupId && targetGroupIds.has(item.conflictGroupId)) {
+      return false;
+    }
     if (item.field !== field) return true;
     if (item.status === 'confirmed' && !targetHasConflict) return true;
 
     // One answer resolves ALL conflicting values in the field
-    if (targetHasConflict && (item.conflict || item.reason === 'Conflicting values')) {
+    if (
+      targetHasConflict &&
+      (item.conflict ||
+        item.reason === 'Conflicting values' ||
+        item.reason === 'Conflicting instructions')
+    ) {
       return false;
     }
 

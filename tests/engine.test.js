@@ -1016,6 +1016,22 @@ describe('Second stress test and negation/conflict/range rules', () => {
     expect(budgets).toHaveLength(1);
     expect(budgets[0].status).toBe('confirmed');
     expect(budgets[0].quote).toBe('25k to 30k');
+
+    // One combined conflict question quoting BOTH sides
+    const q = generateQuestions(result.items);
+    const conflictQs = q.all.filter((item) => item.category === 'conflicts');
+    expect(conflictQs).toHaveLength(1);
+    expect(conflictQs[0].text).toContain('"Don\'t add login"');
+    expect(conflictQs[0].text).toContain('"login"');
+    expect(conflictQs[0].text).toContain(' vs ');
+
+    // One answer resolves both conflicting sides together
+    const resolved = applyClientReply(result.items, 'features', 'Admin login only', {
+      scope: 'in-scope',
+      targetItemIds: conflictQs[0].itemIds,
+      nextId: 'reply-login-conflict',
+    });
+    expect(generateQuestions(resolved).all.some((item) => item.category === 'conflicts')).toBe(false);
   });
 
   it('Stress B3: portfolio site, trailing negation, optional Hindi version, relative date', () => {

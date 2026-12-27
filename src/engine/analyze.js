@@ -216,29 +216,30 @@ function detectFeatureConflicts(items) {
   const featureItems = items.filter(
     (item) => item.field === 'features' && item.status !== 'missing'
   );
-  const conflicting = new Set();
+  const conflictGroupByItem = new Map();
 
   for (const excl of excludedItems) {
     const exclKeys = extractFeatureKeys(excl.value);
     for (const feat of featureItems) {
       const featKeys = extractFeatureKeys(feat.value);
-      const overlaps = exclKeys.some((ek) =>
-        featKeys.some((fk) => ek === fk)
-      );
-      if (overlaps) {
-        conflicting.add(excl);
-        conflicting.add(feat);
+      const sharedKey = exclKeys.find((ek) => featKeys.includes(ek));
+      if (sharedKey) {
+        const groupId = `feature-conflict:${sharedKey}`;
+        conflictGroupByItem.set(excl, groupId);
+        conflictGroupByItem.set(feat, groupId);
       }
     }
   }
 
   return items.map((item) => {
-    if (!conflicting.has(item)) return item;
+    const groupId = conflictGroupByItem.get(item);
+    if (!groupId) return item;
     const copy = {
       ...item,
       status: 'unclear',
       reason: 'Conflicting instructions',
       conflict: true,
+      conflictGroupId: groupId,
     };
     delete copy.excluded;
     return copy;
@@ -314,6 +315,7 @@ function stripInternalMeta(item, id) {
   };
   if (item.excluded) clean.excluded = true;
   if (item.conflict) clean.conflict = true;
+  if (item.conflictGroupId) clean.conflictGroupId = item.conflictGroupId;
   if (item.pageKind) clean.pageKind = item.pageKind;
   if (item.constraintKind) clean.constraintKind = item.constraintKind;
   if (item.negationSpan) clean.negationSpan = item.negationSpan;
