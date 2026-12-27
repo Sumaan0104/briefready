@@ -9,6 +9,7 @@ import {
   GOAL_TERMS,
   HEDGES,
   HOSTING_TERMS,
+  LANGUAGE_VERSION_PATTERN,
   MIXED_LANGUAGE_WORDS,
   MONTH_NAMES,
   NEGATION_PHRASES,
@@ -16,6 +17,7 @@ import {
   NON_EXCLUSION_PHRASES,
   NUMBER_WORDS,
   PAGE_NAME_TERMS,
+  PAGE_SKIP_MODIFIERS,
   PERFORMANCE_FAST_PATTERNS,
   POSITIVE_CLAUSE_OPENERS,
   REFERENCE_PATTERN,
@@ -159,9 +161,18 @@ export function findFastWords(clause) {
 }
 
 export function findVagueWords(clause) {
+  const hedgePhrasesToSkip = [];
+  for (const hp of ['would be nice', 'nice to have']) {
+    for (const m of findWholeWordMatches(clause, hp)) {
+      hedgePhrasesToSkip.push({ start: m.start, end: m.end });
+    }
+  }
   const matches = [];
   for (const entry of VAGUE_WORDS) {
     for (const m of findWholeWordMatches(clause, entry.term)) {
+      if (entry.term === 'nice' && overlapsAny(m.start, m.end, hedgePhrasesToSkip)) {
+        continue;
+      }
       matches.push({
         field: entry.field,
         status: 'unclear',
@@ -291,9 +302,13 @@ export function findNegationContinuations(clause, negationInfo, hedges) {
   return { items, excludedSpans };
 }
 
+const TRAILING_NEGATION_REGEX =
+  /^(.+?)\s+((?:(?:is|are)\s+not|isn't|aren't|not)\s+(?:required|needed|necessary))(?=[.!?;,]|$)/i;
+
 export function findNegations(clause, hedges) {
   const items = [];
   const excludedSpans = [];
+  const explainedNegationSpans = [];
   const ignoreSpans = [];
   let activeNegation = null;
 
@@ -301,13 +316,20 @@ export function findNegations(clause, hedges) {
   for (const phrase of NON_EXCLUSION_PHRASES) {
     for (const m of findWholeWordMatches(clause, phrase)) {
       ignoreSpans.push({ start: m.start, end: m.end });
+      explainedNegationSpans.push({ start: m.start, end: m.end });
     }
+  }
+
+  // Record "not sure" hedge as an explained negation so safety net doesn't double-flag
+  for (const m of findWholeWordMatches(clause, 'not sure')) {
+    explainedNegationSpans.push({ start: m.start, end: m.end });
   }
 
   // Handle "no rush" as unclear deadline (not an exclusion)
   for (const m of findWholeWordMatches(clause, NO_RUSH_PHRASE)) {
     ignoreSpans.push({ start: m.start, end: m.end });
     excludedSpans.push({ start: m.start, end: m.end });
+    explainedNegationSpans.push({ start: m.start, end: m.end });
     items.push({
       field: 'deadline',
       status: 'unclear',
@@ -327,7 +349,16 @@ export function findNegations(clause, hedges) {
       // Double negation guard: "can't launch without X" requires X, never excludes it
       if (phrase === 'without') {
         const before = clause.text.slice(0, m.start - clause.start);
-        if (NEGATIVE_AUX_BEFORE_WITHOUT.test(before)) continue;
+        const auxMatch = before.match(NEGATIVE_AUX_BEFORE_WITHOUT);
+        if (auxMatch) {
+          const auxStart = clause.start + auxMatch.index;
+          explainedNegationSpans.push({
+            start: auxStart,
+            end: auxStart + auxMatch[0].length,
+          });
+          explainedNegationSpans.push({ start: m.start, end: m.end });
+          continue;
+        }
       }
       allNegations.push({ ...m, phrase });
     }
@@ -368,6 +399,7 @@ export function findNegations(clause, hedges) {
     const fullQuote = clause.text.slice(fullStart - clause.start, fullEnd - clause.start);
 
     excludedSpans.push({ start: objStart, end: objEnd });
+    explainedNegationSpans.push({ start: neg.start, end: neg.end });
     activeNegation = { text: neg.text, start: neg.start, end: neg.end };
 
     if (hasHedge) {
@@ -399,7 +431,68 @@ export function findNegations(clause, hedges) {
     }
   }
 
-  return { items, excludedSpans, activeNegation };
+  // Trailing / after-term negations: "Payment gateway is not required", "Blog not necessary"
+  if (items.length === 0) {
+    const trailingMatch = clause.text.match(TRAILING_NEGATION_REGEX);
+    if (trailingMatch) {
+      const subjectRaw = trailingMatch[1].replace(/^\s*(?:a|an|the|any)\s+/i, '').trim();
+      const negPhrase = trailingMatch[2];
+      const subjectLocalStart = clause.text.indexOf(subjectRaw);
+      const negLocalStart = clause.text.indexOf(negPhrase, subjectLocalStart + subjectRaw.length);
+      if (subjectRaw && negLocalStart !== -1) {
+        const subjectStart = clause.start + subjectLocalStart;
+        const subjectEnd = subjectStart + subjectRaw.length;
+        const negStart = clause.start + negLocalStart;
+        const negEnd = negStart + negPhrase.length;
+        const fullQuote = clause.text.slice(subjectLocalStart, negLocalStart + negPhrase.length);
+
+        excludedSpans.push({ start: subjectStart, end: negEnd });
+        explainedNegationSpans.push({ start: negStart, end: negEnd });
+
+        if (hasHedge) {
+          const targetField = guessFieldForText(subjectRaw);
+          items.push({
+            field: targetField || 'constraints',
+            status: 'unclear',
+            value: subjectRaw,
+            quote: fullQuote,
+            start: subjectStart,
+            end: negEnd,
+            source: 'request',
+            reason: `${hedgeReason} (unclear whether excluded)`,
+          });
+        } else {
+          items.push({
+            field: 'constraints',
+            status: 'confirmed',
+            value: subjectRaw,
+            quote: fullQuote,
+            start: subjectStart,
+            end: negEnd,
+            source: 'request',
+            reason: 'Excluded by client',
+            excluded: true,
+            negationSpan: { start: negStart, end: negEnd, text: negPhrase },
+          });
+        }
+      }
+    }
+  }
+
+  return { items, excludedSpans, explainedNegationSpans, activeNegation };
+}
+
+export function findUnexplainedNegations(clause, explainedSpans = []) {
+  const found = [];
+  const regex = /\b(?:not|no|never|without|[a-z]+n't)\b/gi;
+  let match;
+  while ((match = regex.exec(clause.text)) !== null) {
+    const start = clause.start + match.index;
+    const end = start + match[0].length;
+    if (overlapsAny(start, end, explainedSpans)) continue;
+    found.push({ text: match[0], start, end });
+  }
+  return found;
 }
 
 function guessFieldForText(text) {
@@ -434,6 +527,27 @@ export function findPages(clause, excludedSpans = []) {
       reason: 'Page count specified',
       pageKind: 'count',
       normalizedValue: String(numericValue),
+    });
+  }
+
+  // Detect explicit named "<topic> page" (e.g. "donation page", "volunteer page")
+  const namedPageRegex = /\b([a-z][a-z0-9'-]{2,})\s+pages?\b/gi;
+  while ((match = namedPageRegex.exec(clause.text)) !== null) {
+    const modifier = match[1].toLowerCase();
+    if (PAGE_SKIP_MODIFIERS.has(modifier)) continue;
+    const start = clause.start + match.index;
+    const end = start + match[0].length;
+    if (overlapsAny(start, end, excludedSpans)) continue;
+    items.push({
+      field: 'pages',
+      status: 'confirmed',
+      value: match[0],
+      quote: match[0],
+      start,
+      end,
+      source: 'request',
+      reason: 'Page name specified',
+      pageKind: 'name',
     });
   }
 
@@ -646,8 +760,8 @@ export function findDates(clause, excludedSpans = []) {
   return dedupeLongest(items);
 }
 
-function normalizeBudgetAmount(rawText) {
-  const cleaned = rawText.toLowerCase().replace(/[\s,]+/g, '');
+function normalizeBudgetSingle(rawPart) {
+  const cleaned = rawPart.toLowerCase().replace(/[\s,]+/g, '');
   const unitMatch = cleaned.match(
     /(\d+(?:\.\d+)?)(lakhs?|lacs?|crores?|cr|k|m)?/
   );
@@ -660,6 +774,14 @@ function normalizeBudgetAmount(rawText) {
   else if (unit === 'crore' || unit === 'crores' || unit === 'cr') mult = 10000000;
   else if (unit === 'm') mult = 1000000;
   return String(Math.round(num * mult));
+}
+
+function normalizeBudgetAmount(rawText) {
+  const rangeSplit = rawText.split(/\s*(?:-|–|to)\s*/i);
+  if (rangeSplit.length === 2) {
+    return `${normalizeBudgetSingle(rangeSplit[0])}-${normalizeBudgetSingle(rangeSplit[1])}`;
+  }
+  return normalizeBudgetSingle(rawText);
 }
 
 function findApproxWordBefore(clauseText, localStart) {
@@ -690,15 +812,17 @@ export function findBudgets(clause, excludedSpans = [], options = {}) {
   const patterns = [
     // Explicit currency symbol or code + amount (ranges supported)
     /(?:(?:₹|\$|€|£|¥)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?|\b(?:Rs\.?|INR|USD|EUR|GBP|AUD|CAD)\s*\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?|\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?\s*(?:rupees?|dollars?|euros?|pounds?|INR|USD|EUR|GBP)\b)(?:\s*(?:-|–|to)\s*(?:(?:₹|\$|€|£|¥)\s*)?\d[\d,]*(?:\.\d+)?(?:\s*(?:k|lakhs?|lacs?|crores?|cr|m))?)?/gi,
-    // Indian & shorthand amounts without currency symbol: "1 lakh", "1.5 lakhs", "2 lac", "1 crore"
-    /\b\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|crores?|cr)\b/gi,
-    // Shorthand "10k", "50k" (avoid "4k" video resolution unless in budget context)
-    /\b\d+(?:\.\d+)?\s*k\b/gi,
+    // Indian units without currency symbol (ranges supported): "1 lakh", "1 lakh to 2 lakhs"
+    /\b\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|crores?|cr)(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*(?:lakhs?|lacs?|crores?|cr))?\b/gi,
+    // Shorthand "10k", "25k to 30k" (avoid "4k" video resolution unless in budget context)
+    /\b\d+(?:\.\d+)?\s*k(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?\s*k)?\b/gi,
   ];
 
   if (hasBudgetContext) {
-    // Plain number amounts in budget context: "Budget is 40,000", "Actually make it 50,000"
-    patterns.push(/\b\d{1,3}(?:,\d{2,3})+(?:\.\d+)?\b|\b\d{3,}(?:\.\d+)?\b/g);
+    // Plain number amounts & ranges in budget context: "Budget is 40,000", "40,000 to 50,000"
+    patterns.push(
+      /(?:\b\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\b\d{3,}(?:\.\d+)?)(?:\s*(?:-|–|to)\s*(?:\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d{3,}(?:\.\d+)?))?\b/gi
+    );
   }
 
   for (let pIdx = 0; pIdx < patterns.length; pIdx++) {
@@ -830,8 +954,31 @@ export function findStandalonePageCount(clause, excludedSpans = []) {
   ];
 }
 
+export function findLanguageVersionFeatures(clause, excludedSpans = []) {
+  const items = [];
+  LANGUAGE_VERSION_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = LANGUAGE_VERSION_PATTERN.exec(clause.text)) !== null) {
+    const start = clause.start + match.index;
+    const end = start + match[0].length;
+    if (overlapsAny(start, end, excludedSpans)) continue;
+    items.push({
+      field: 'features',
+      status: 'confirmed',
+      value: match[0],
+      quote: match[0],
+      start,
+      end,
+      source: 'request',
+      reason: 'Localization feature requested',
+    });
+  }
+  return items;
+}
+
 export function findFeatures(clause, excludedSpans = []) {
   const actionItems = findUserActionFeatures(clause, excludedSpans);
+  const langItems = findLanguageVersionFeatures(clause, excludedSpans);
   const termItems = findTermMatches(clause, FEATURE_TERMS, excludedSpans).map((m) => ({
     field: 'features',
     status: 'confirmed',
@@ -842,7 +989,7 @@ export function findFeatures(clause, excludedSpans = []) {
     source: 'request',
     reason: 'Feature requested',
   }));
-  return dedupeLongest([...actionItems, ...termItems]);
+  return dedupeLongest([...actionItems, ...langItems, ...termItems]);
 }
 
 export function findContent(clause, excludedSpans = []) {
@@ -927,17 +1074,29 @@ export function findGoal(clause, excludedSpans = []) {
   const matches = findTermMatches(clause, GOAL_TERMS, excludedSpans);
   if (matches.length === 0) return [];
   const first = matches[0];
-  const localAfter = first.end - clause.start;
+  let end = first.end;
+
+  // Merge immediately adjacent GOAL_TERMS matches (e.g. "Portfolio site" -> one goal)
+  for (let i = 1; i < matches.length; i++) {
+    const next = matches[i];
+    const between = clause.text.slice(end - clause.start, next.start - clause.start);
+    if (/^\s+$/.test(between)) {
+      end = next.end;
+    } else {
+      break;
+    }
+  }
+
+  const localAfter = end - clause.start;
   const afterText = clause.text.slice(localAfter);
 
-  let end = first.end;
   // "Redesign our shop site" -> capture the whole redesign target phrase as one goal item
   if (first.term.toLowerCase() === 'redesign' || first.term.toLowerCase() === 'rebuild') {
     const targetMatch = afterText.match(
       /^\s+(?:my|our|the|a|an)\s+([a-z0-9'-]+(?:\s+[a-z0-9'-]+){0,2})/i
     );
     if (targetMatch) {
-      end = first.end + targetMatch[0].length;
+      end = end + targetMatch[0].length;
     }
   } else {
     // If followed by "for <noun phrase>", extend quote up to any vague word / punctuation / connector
@@ -955,7 +1114,7 @@ export function findGoal(clause, excludedSpans = []) {
       if (words.length > 1) {
         const leadingSpaces = phrase.length - phrase.trimStart().length;
         const trimmedPhrase = ' '.repeat(leadingSpaces) + words.join(' ');
-        end = first.end + trimmedPhrase.length;
+        end = end + trimmedPhrase.length;
       }
     }
   }

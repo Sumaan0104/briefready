@@ -47,9 +47,17 @@ export const QUESTION_ORDER = [
 ];
 
 export const HEDGES = [
-  'not sure',
-  'if possible',
+  'if budget allows',
+  'if we have time',
+  'if time allows',
+  'would be nice',
+  'nice to have',
   'or something',
+  'if possible',
+  'as a bonus',
+  'optionally',
+  'not sure',
+  'optional',
   'possibly',
   'probably',
   'maybe',
@@ -78,13 +86,32 @@ export const PERFORMANCE_FAST_PATTERNS = [
 ];
 
 export const NEGATION_PHRASES = [
+  "don't include",
+  'do not include',
   "don't need",
   'do not need',
   "don't want",
   'do not want',
+  "don't add",
+  'do not add',
+  "don't use",
+  'do not use',
   'without',
   'no',
 ];
+
+export const LANGUAGE_VERSION_PATTERN =
+  /\b(?:english|hindi|gujarati|marathi|tamil|telugu|bengali|kannada|malayalam|punjabi|urdu|spanish|french|german|arabic|chinese|japanese|korean|portuguese|italian|russian|dutch|turkish|vietnamese|thai|indonesian|malay|local|regional|multilingual|bilingual)\s+(?:version|language|edition|translation|support)\b/gi;
+
+export const PAGE_SKIP_MODIFIERS = new Set([
+  'a', 'an', 'the', 'my', 'our', 'your', 'their', 'this', 'that', 'these', 'those',
+  'each', 'every', 'any', 'some', 'more', 'many', 'most', 'few', 'several', 'other',
+  'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'new', 'old', 'main', 'next', 'last', 'first', 'single', 'full',
+  'blank', 'separate', 'custom', 'extra', 'additional', 'web', 'landing', 'fast',
+  'slow', 'simple', 'clean', 'modern', 'nice', 'good', 'great', 'need', 'needs',
+  'want', 'wants', 'have', 'has', 'with', 'for', 'and', 'but', 'add', 'build', 'make',
+]);
 
 export const NON_EXCLUSION_PHRASES = [
   'no later than',

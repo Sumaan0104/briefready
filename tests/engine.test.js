@@ -969,3 +969,125 @@ describe('Stress-test messages and general rules (Rules 1–8)', () => {
     expect(features.map((f) => f.quote)).toEqual(['WhatsApp chat', 'iOS']);
   });
 });
+
+describe('Second stress test and negation/conflict/range rules', () => {
+  it('Stress B1: NGO donation page, no ads, visitors register, logo, Holi', () => {
+    const result = analyzeRequest(
+      'Our NGO wants a donation page. No ads please. Visitors can register for events. We will provide the logo. Launch before Holi.'
+    );
+    assertInvariants(result);
+    expect(
+      result.items.some((i) => i.field === 'pages' && i.status === 'confirmed' && i.quote === 'donation page')
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'constraints' && i.status === 'confirmed' && i.excluded)
+    ).toBe(true);
+    expect(
+      result.items.some(
+        (i) => i.field === 'features' && i.status === 'confirmed' && i.quote === 'Visitors can register for events'
+      )
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'content' && i.status === 'confirmed' && i.quote === 'logo')
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'responsibilities' && i.status === 'confirmed')
+    ).toBe(true);
+    expect(
+      result.items.some((i) => i.field === 'deadline' && i.status === 'unclear' && i.quote === 'before Holi')
+    ).toBe(true);
+    expect(result.unsorted).toHaveLength(0);
+  });
+
+  it('Stress B2: conflicting login instruction + budget range 25k to 30k', () => {
+    const result = analyzeRequest(
+      "Don't add login. Actually, add login for admin only. Budget 25k to 30k."
+    );
+    assertInvariants(result);
+    const conflicting = result.items.filter(
+      (i) => i.reason === 'Conflicting instructions' && i.status === 'unclear'
+    );
+    expect(conflicting).toHaveLength(2);
+    expect(conflicting.some((i) => i.quote === "Don't add login")).toBe(true);
+    expect(conflicting.some((i) => i.quote === 'login')).toBe(true);
+    expect(result.items.some((i) => i.excluded)).toBe(false);
+
+    const budgets = result.items.filter((i) => i.field === 'budget');
+    expect(budgets).toHaveLength(1);
+    expect(budgets[0].status).toBe('confirmed');
+    expect(budgets[0].quote).toBe('25k to 30k');
+  });
+
+  it('Stress B3: portfolio site, trailing negation, optional Hindi version, relative date', () => {
+    const result = analyzeRequest(
+      'Portfolio site for a photographer. Payment gateway is not required. A Hindi version would be nice if budget allows. Deliver in 3 weeks.'
+    );
+    assertInvariants(result);
+    expect(
+      result.items.some(
+        (i) =>
+          i.field === 'goal' &&
+          i.status === 'confirmed' &&
+          i.quote === 'Portfolio site for a photographer'
+      )
+    ).toBe(true);
+    const paymentExcl = result.items.find(
+      (i) => i.field === 'constraints' && i.excluded && i.quote === 'Payment gateway is not required'
+    );
+    expect(paymentExcl).toBeDefined();
+    expect(paymentExcl.status).toBe('confirmed');
+    expect(
+      result.items.some((i) => i.field === 'features' && i.status === 'confirmed')
+    ).toBe(false);
+    const hindi = result.items.find((i) => i.field === 'features' && i.quote === 'Hindi version');
+    expect(hindi).toBeDefined();
+    expect(hindi.status).toBe('unclear');
+    expect(
+      result.items.some((i) => i.field === 'design' && i.quote === 'nice')
+    ).toBe(false);
+    expect(
+      result.items.some((i) => i.field === 'deadline' && i.status === 'unclear' && i.quote === 'in 3 weeks')
+    ).toBe(true);
+    expect(result.unsorted).toHaveLength(0);
+  });
+
+  it('Rule 1 (reworded): before- and after-term negations', () => {
+    const r1 = analyzeRequest("Don't include a blog. Do not use popups.");
+    assertInvariants(r1);
+    const excl1 = r1.items.filter((i) => i.field === 'constraints' && i.excluded);
+    expect(excl1.map((i) => i.value)).toEqual(['blog', 'popups']);
+
+    const r2 = analyzeRequest('User login is not needed. Live chat not necessary.');
+    assertInvariants(r2);
+    const excl2 = r2.items.filter((i) => i.field === 'constraints' && i.excluded);
+    expect(excl2.map((i) => i.value)).toEqual(['User login', 'Live chat']);
+  });
+
+  it('Rule 2 (reworded): negation safety net marks unexplained negatives unclear', () => {
+    const r1 = analyzeRequest('We never want a gallery on the site.');
+    assertInvariants(r1);
+    const gallery = r1.items.find((i) => i.quote === 'gallery');
+    expect(gallery).toBeDefined();
+    expect(gallery.status).toBe('unclear');
+
+    const r2 = analyzeRequest("We can't support a booking calendar.");
+    assertInvariants(r2);
+    const booking = r2.items.find((i) => i.quote === 'booking');
+    expect(booking).toBeDefined();
+    expect(booking.status).toBe('unclear');
+  });
+
+  it('Rule 3 (reworded): excluded and requested feature creates "Conflicting instructions"', () => {
+    const r1 = analyzeRequest('Without a blog. Add a blog for updates.');
+    assertInvariants(r1);
+    const c1 = r1.items.filter((i) => i.reason === 'Conflicting instructions');
+    expect(c1).toHaveLength(2);
+    expect(c1.every((i) => i.status === 'unclear')).toBe(true);
+
+    const r2 = analyzeRequest('Online payment is not required. Include online payment.');
+    assertInvariants(r2);
+    const c2 = r2.items.filter((i) => i.reason === 'Conflicting instructions');
+    expect(c2).toHaveLength(2);
+    expect(c2.every((i) => i.status === 'unclear')).toBe(true);
+  });
+});

@@ -1,5 +1,5 @@
 import { splitIntoClauses } from './split.js';
-import { REQUIRED_FIELDS } from './lexicon.js';
+import { FEATURE_TERMS, REQUIRED_FIELDS } from './lexicon.js';
 import {
   findBudgets,
   findContent,
@@ -17,6 +17,7 @@ import {
   findReferences,
   findResponsibilities,
   findStandalonePageCount,
+  findUnexplainedNegations,
   findVagueWords,
   hasRevisionCue,
   isListContinuationClause,
@@ -191,6 +192,72 @@ function datesConflict(a, b) {
   return a.normalizedValue !== b.normalizedValue;
 }
 
+function extractFeatureKeys(text) {
+  if (!text) return [];
+  const lower = text.toLowerCase();
+  const keys = new Set();
+  for (const term of FEATURE_TERMS) {
+    const pattern = new RegExp(`\\b${escapeRegExp(term)}\\b`, 'i');
+    if (pattern.test(lower)) {
+      keys.add(term.toLowerCase());
+    }
+  }
+  if (keys.size === 0) {
+    keys.add(lower.trim());
+  }
+  return [...keys];
+}
+
+function detectFeatureConflicts(items) {
+  const excludedItems = items.filter(
+    (item) => item.excluded && item.field === 'constraints' && item.status !== 'missing'
+  );
+  const featureItems = items.filter(
+    (item) => item.field === 'features' && item.status !== 'missing'
+  );
+  const conflicting = new Set();
+
+  for (const excl of excludedItems) {
+    const exclKeys = extractFeatureKeys(excl.value);
+    for (const feat of featureItems) {
+      const featKeys = extractFeatureKeys(feat.value);
+      const overlaps = exclKeys.some((ek) =>
+        featKeys.some((fk) => ek === fk)
+      );
+      if (overlaps) {
+        conflicting.add(excl);
+        conflicting.add(feat);
+      }
+    }
+  }
+
+  return items.map((item) => {
+    if (!conflicting.has(item)) return item;
+    const copy = {
+      ...item,
+      status: 'unclear',
+      reason: 'Conflicting instructions',
+      conflict: true,
+    };
+    delete copy.excluded;
+    return copy;
+  });
+}
+
+function applyUnexplainedNegationSafetyNet(items, unexplainedNegations) {
+  if (unexplainedNegations.length === 0) return items;
+  const negText = unexplainedNegations[0].text;
+  return items.map((item) => {
+    if (item.status !== 'confirmed') return item;
+    if (item.excluded) return item;
+    return {
+      ...item,
+      status: 'unclear',
+      reason: `Unclear negation ("${negText}") — please confirm`,
+    };
+  });
+}
+
 function detectConflicts(items) {
   const conflictSet = new Set();
 
@@ -271,6 +338,8 @@ export function analyzeRequest(input) {
     const isMixedLanguageSentence = findMixedLanguageWords(sentenceText).length > 0;
 
     const commaGroups = groupCommaClauses(text, sentenceClauses);
+    const sentenceItems = [];
+    const sentenceExplainedNegations = [];
 
     for (const group of commaGroups) {
       let activeHedges = [];
@@ -285,6 +354,7 @@ export function analyzeRequest(input) {
         const negationResult = findNegations(clause, effectiveHedges);
         const negationItems = [...negationResult.items];
         const excludedSpans = [...negationResult.excludedSpans];
+        sentenceExplainedNegations.push(...negationResult.explainedNegationSpans);
         let uncertainNegationScopeReason = null;
 
         if (negationResult.activeNegation) {
@@ -384,14 +454,32 @@ export function analyzeRequest(input) {
             });
           }
         } else {
-          rawItems.push(...clauseItems);
+          sentenceItems.push(...clauseItems);
         }
       }
     }
+
+    // Rule 2 safety net: unexplained negation words in a sentence make its items unclear
+    if (!isMixedLanguageSentence && sentenceItems.length > 0) {
+      const sentenceSpan = {
+        text: sentenceText,
+        start: sentenceStart,
+        end: sentenceEnd,
+      };
+      const unexplained = findUnexplainedNegations(
+        sentenceSpan,
+        sentenceExplainedNegations
+      );
+      rawItems.push(
+        ...applyUnexplainedNegationSafetyNet(sentenceItems, unexplained)
+      );
+    } else {
+      rawItems.push(...sentenceItems);
+    }
   }
 
-  // Detect conflicting values for pages, deadline, and budget
-  const resolvedItems = detectConflicts(rawItems);
+  // Detect conflicting values for pages, deadline, and budget, AND feature exclusion/inclusion conflicts
+  const resolvedItems = detectFeatureConflicts(detectConflicts(rawItems));
 
   // Ensure every field except constraints has at least one item
   const presentFields = new Set(resolvedItems.map((item) => item.field));

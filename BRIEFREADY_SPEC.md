@@ -71,6 +71,11 @@ Item: `{ id, field, status, value, quote, start, end, source, reason }`
 14. **Event-relative deadlines:** Phrases like `"before exams"`, `"before Diwali"`, or `"by the conference"` produce an `unclear` `deadline` item.
 15. **Redesign, platforms, references, WhatsApp chat:** `"Redesign ..."` is `goal` (not a design requirement). `iOS` and `Android` are `features`. Capitalized reference comparisons (`"like Zomato"`, `"similar to Airbnb"`) are `unclear` `design` items. `"WhatsApp chat"` stays one `features` item.
 16. **Nothing silently dropped:** Every clause without an item goes to `"unsorted"` (only a standalone pure introductory hedge like `"If possible,"` modifying a following clause is omitted from `unsorted`).
+17. **Before- and after-term negations:** Recognise `"don't add/include/use"` (and `"do not ..."`) before a term, and `"is not required/needed"`, `"are not required/needed"`, `"isn't/aren't required/needed"`, `"not necessary"` after a term.
+18. **Negation safety net:** If a sentence contains `not`, `n't`, `no`, `never`, or `without` that no rule explains, its items are marked `unclear`, never `confirmed`.
+19. **Conflicting feature instructions:** A feature that is both excluded and requested marks both items `unclear` with reason `"Conflicting instructions"`, keeping both quotes visible.
+20. **Budget ranges & optional features:** Ranges like `"25k to 30k"` or `"1 lakh to 2 lakhs"` are captured as one budget item. Phrases like `"would be nice"`, `"if budget allows"`, `"optional"` mark the feature `unclear` (language versions like `"Hindi version"` are kept as `features`).
+21. **Named pages & compound goals:** Phrases like `"donation page"` match `pages`. Adjacent goal terms merge (e.g. `"Portfolio site for a photographer"`).
 
 ## Questions
 
