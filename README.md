@@ -2,6 +2,11 @@
 
 BriefReady helps freelancers turn a messy client message into a structured review, an editable brief, a deliverables checklist, and prioritised client questions — without ever presenting an assumption as a fact.
 
+- **Live demo:** https://briefready-kappa-lilac.vercel.app
+- **Round 1 Plan:** [ROUND1_PLAN.md](./ROUND1_PLAN.md)
+- **Specification:** [BRIEFREADY_SPEC.md](./BRIEFREADY_SPEC.md)
+- **Disclosures (libraries, hosting, AI):** [DISCLOSURES.md](./DISCLOSURES.md)
+
 ## Problem
 
 Client requests rarely arrive complete. Freelancers often miss vague language (`modern`, `ASAP`, `fast website`), tentative scope (`maybe a blog later`, `if possible`), exclusions (`no online payment`), ambiguous dates (`05/06/2027`), or contradictions (`5 pages... actually 8 pages`), leading to scope creep and rework.
